@@ -1,5 +1,5 @@
 // 訓練エンジンの確認（npm test）
-import { DRILL_PICKS, addLog, buildItems, buildTalks, cardDue, cardNew, cardWeak, cardsOf, createSession, dayOf, emptyState, formatFor, formatsOf, grade, gradeCard, isDue, isWeak, markup, mergeState, nextPace, parseHubFile, sameText, sumLog } from './engine';
+import { DRILL_PICKS, addLog, buildItems, buildTalks, cardDue, cardNew, cardWeak, cardsOf, createSession, dayOf, emptyState, formatFor, formatsOf, gapped, grade, gradeCard, isDue, isWeak, markup, mergeState, nextPace, parseHubFile, sameText, segments, sumLog } from './engine';
 import { booksOf, buildPages, groupsOf, labelOf } from './range';
 import { VOLUMES, buildPassages, countOf, makeChoice, makeCloze, pickOpen, proofOf } from './reading';
 
@@ -17,6 +17,17 @@ test('ハブのファイルを読める。違うファイルは断る', () => {
   expect(parseHubFile('window.CATALOG = [{"id":1}];\n')).toEqual({ kind: 'CATALOG', data: [{ id: 1 }] });
   expect(parseHubFile('window.CONCEPTS = {"sum":{},"q":[]};').kind).toBe('CONCEPTS');
   expect(() => parseHubFile('hello')).toThrow();
+});
+test('文 日→英：英文を語順の手がかりと同じ数に区切り、使う語句のところを空ける', () => {
+  const en = 'In fact, he found that the principle applies to learning.', at = (w) => [en.indexOf(w), en.indexOf(w) + w.length];
+  const card = { t: 'sentence', en, ja: '訳', speak: '実は ／ 彼は ／ 見つけた ／ 原理が当てはまると', cue: ['実は', '彼は見つけた', '原理が当てはまると', '学習に'], cut: [9, 18, 45], kw: [[...at('principle'), 'principle', '原理']] };
+  const [it] = buildItems([{ ...entry, cards: [card, { t: 'phrase', en: 'apply to X', ja: 'X に当てはまる', ex: '', s: 0, h: [at('applies to')] }] }]);
+  expect(segments(it).map((s) => [s.ja, s.en])).toEqual([['実は', 'In fact,'], ['彼は見つけた', 'he found'], ['原理が当てはまると', 'that the principle applies'], ['学習に', 'to learning.']]);
+  expect(it.keys.map((k) => k.en)).toEqual(['principle', 'apply to X']);
+  expect(gapped(it).map((p) => p.map(([t, hole]) => (hole ? `(${t.trim()})` : t)).join(''))).toEqual(['In fact, ', 'he found ', 'that the (principle) (applies)', '(to) learning.']);
+  const [old] = buildItems([{ ...entry, cards: [{ ...card, cue: undefined, cut: undefined, kw: undefined }] }]);
+  expect(segments(old)).toBe(null); expect(old.chunks.length).toBe(4);                      // 区切りの情報がない教材でも、手がかりは出る
+  expect(gapped(old)[0].filter(([, hole]) => hole)).toEqual([['principle', true]]);
 });
 test('語句は正解するたびに形が変わる', () => {
   expect(formatsOf(phrase)).toEqual(['cloze', 'compose', 'listen', 'own']);

@@ -57,6 +57,12 @@ const typable = (en) => {
   return JA.test(s) || /[（()…〜~＋+⇔/／–,]|-$|\b(X|Y|Z|A|B|C|S|V|O|N)\b|\b(do|doing)$/.test(s) || s.length < 3 ? '' : s;
 };
 
+/** その文で使う語句を、出てくる順に並べる。at は英文での位置（場所のわからない語句は最後に置く） */
+const keysOf = (c, phrases) => [
+  ...phrases.map((p) => ({ en: p.en, ja: p.ja, at: p.h || [] })),
+  ...(c.kw || []).map(([a, b, en, ja]) => ({ en, ja, at: [[a, b]] })),
+].sort((x, y) => (x.at.length ? x.at[0][0] : 1e9) - (y.at.length ? y.at[0][0] : 1e9));
+
 export function buildItems(catalog = [], decks = [], my = []) {
   const items = [], seen = new Set();
   const push = (it) => { while (seen.has(it.k)) it.k += '_'; seen.add(it.k); items.push(it); };
@@ -64,9 +70,11 @@ export function buildItems(catalog = [], decks = [], my = []) {
   catalog.forEach((e) => {
     const src = { id: e.id, title: e.title, book: bookOf(e), page: e.page, date: e.date || '' };
     const sents = e.cards.filter((c) => c.t === 'sentence');
-    sents.forEach((c) => {
+    const uses = sents.map(() => []);
+    e.cards.forEach((c) => { if (c.t === 'phrase' && uses[c.s]) uses[c.s].push(c); });
+    sents.forEach((c, i) => {
       const n = wordCount(c.en);
-      if (n) push({ k: 's' + hash(e.id + '|' + c.en), type: 'sentence', en: c.en, ja: c.ja, chunks: (c.speak || '').split('／').map((x) => x.trim()).filter(Boolean), n, src });
+      if (n) push({ k: 's' + hash(e.id + '|' + c.en), type: 'sentence', en: c.en, ja: c.ja, chunks: c.cue || (c.speak || '').split('／').map((x) => x.trim()).filter(Boolean), cut: c.cut || [], keys: keysOf(c, uses[i]), n, src });
     });
     e.cards.filter((c) => c.t === 'phrase').forEach((c) => {
       const sent = c.s != null ? sents[c.s] : null;
@@ -109,6 +117,30 @@ export function buildTalks(catalog = [], concepts) {
     if (e) out.push({ k: 'q' + q.id, type: 'q', kind: q.type, q: q.q, qJa: q.j, points: q.p, model: q.a, src: { title: e.title.replace(/（.*$/, '') + (z && z !== e && z.page ? ` 〜 p.${z.page}` : ''), book: bookOf(e), date: e.date || '' } });
   });
   return out;
+}
+
+/* ---------- 文を英語で言うための手がかり ---------- */
+/** 英文を、語順の手がかりと同じ区切りに分ける。区切りの位置（cut）が教材にない文は null */
+export function segments(it) {
+  if (it.chunks.length < 2 || it.cut.length !== it.chunks.length - 1) return null;
+  const e = [0, ...it.cut, it.en.length];
+  return it.chunks.map((ja, i) => ({ ja, a: e[i], b: e[i + 1], en: it.en.slice(e[i], e[i + 1]).trim() }));
+}
+/** （ ）つきの英文。使う語句のところを空ける。戻り値は区切りごとの [文字, 空所か] の並び */
+export function gapped(it) {
+  const parts = segments(it) || [{ a: 0, b: it.en.length }];
+  let holes = it.keys.flatMap((k) => k.at);
+  if (!holes.length) holes = parts.flatMap(({ a, b }) => {      // 語句の情報がない文は、区切りごとにいちばん長い語を空ける
+    const w = [...it.en.slice(a, b).matchAll(/[A-Za-z]+(?:[-'’][A-Za-z]+)*/g)].sort((x, y) => y[0].length - x[0].length)[0];
+    return w && w[0].length > 3 ? [[a + w.index, a + w.index + w[0].length]] : [];
+  });
+  holes = [...holes].sort((x, y) => x[0] - y[0]);
+  return parts.map(({ a, b }) => {
+    const out = []; let at = a;
+    holes.forEach(([x, y]) => { const s = Math.max(x, at), e = Math.min(y, b); if (e <= s) return; if (s > at) out.push([it.en.slice(at, s), false]); out.push([it.en.slice(s, e), true]); at = e; });
+    if (at < b) out.push([it.en.slice(at, b), false]);
+    return out;
+  });
 }
 
 /* ---------- 出題の形 ---------- */

@@ -1,10 +1,11 @@
 // 一問一答：本のページにチェックを付け、本文の文を使って1問ずつ確かめる
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CARD_MODES, PICKS, cardWeak, cardsOf, gradeCard } from './engine';
+import { CARD_MODES, PICKS, cardWeak, cardsOf, gapped, gradeCard, segments } from './engine';
 import { labelOf, ordered } from './range';
 import { Check, Picks, Range, firstPick, inRange, num, restore, status, when } from './PagePicker';
 import { speak, hush } from './speech';
 import { Marked, Links, Say, SoundToggle } from './ui';
+import Slash from './Slash';
 
 const unit = (mode) => (mode[0] === 'p' ? '語' : '文');
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -76,9 +77,24 @@ const Sentence = ({ ctx, hide, filled, small }) => {
   return <p className={cls} lang="en">{out}{ctx.en.slice(at)}</p>;
 };
 
-function Front({ it, mode, open, ja }) {
+/** 文 日→英 の手がかり：語順 → 使う語句 → （ ）つきの英文。下へ行くほど答えに近い */
+const stepsOf = (it) => [...(it.keys.length ? ['使う語句'] : []), ...(gapped(it).some((p) => p.some(([, hole]) => hole)) ? ['（ ）つきの英文'] : [])];
+function Hints({ it, step, onNext }) {
+  const steps = stepsOf(it), shown = steps.slice(0, step), parts = useMemo(() => gapped(it), [it]), box = useRef(null);
+  useEffect(() => { if (step && box.current) box.current.lastElementChild.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [step]);
+  return (
+    <div className="hints" ref={box}>
+      {it.chunks.length > 1 && <p className="small">語順の手がかり：{it.chunks.join('／')}</p>}
+      {shown.includes('使う語句') && <ul className="words">{it.keys.map((k, i) => <li key={i}><span className="en" lang="en">{k.en}</span><span>{k.ja}</span></li>)}</ul>}
+      {shown.includes('（ ）つきの英文') && <p className="gaps en" lang="en">{parts.map((p, i) => <span key={i}>{p.map(([t, hole], j) => (hole ? <span key={j} className="hole">（<i style={{ width: `${Math.max(2, t.length * 0.5)}em` }} />）</span> : t))}{i < parts.length - 1 && <b>/ </b>}</span>)}</p>}
+      {step < steps.length && <button className="btn" onClick={(e) => { e.currentTarget.blur(); onNext(); }}>ヒント{step + 1}　{steps[step]}</button>}
+    </div>
+  );
+}
+
+function Front({ it, mode, open, ja, hint, onHint }) {
   if (mode === 'se') return <p className={'en ' + (it.en.length > 260 ? 'long' : 'big')} lang="en">{it.en}</p>;
-  if (mode === 'sj') return <><p className="cue big">{it.ja}</p>{it.chunks.length > 1 && !open && <p className="small">語順の手がかり：{it.chunks.join('／')}</p>}</>;
+  if (mode === 'sj') return <><p className="cue big">{it.ja}</p>{!open && <Hints it={it} step={hint} onNext={onHint} />}</>;
   if (mode === 'pe') return <><p className="headword en" lang="en">{it.en}</p>{it.ctx && <Sentence ctx={it.ctx} />}</>;
   const blank = it.ctx && it.ctx.spans.length > 0;
   return <><p className="cue big">{it.ja}</p>{blank && <Sentence ctx={it.ctx} hide filled={open} />}{it.ctx && (ja || !blank) && !open && <p className="ja">{it.ctx.ja}</p>}</>;
@@ -86,8 +102,9 @@ function Front({ it, mode, open, ja }) {
 /** 読み上げる英語。語句は、本文に出てきた形で読む */
 const aloud = (it, mode) => (mode[0] === 's' ? it.en : it.ctx && it.ctx.spans.length ? it.ctx.spans.map(([a, b]) => it.ctx.en.slice(a, b)).join(' ') : it.say);
 
-function Back({ it, mode, settings }) {
+function Back({ it, mode, settings, pad }) {
   const say = aloud(it, mode) || it.en;
+  if (mode === 'sj' && segments(it)) return <Slash it={it} settings={settings} pad={pad} />;
   if (mode[0] === 's') return <>{mode === 'se' ? <p className="cue big">{it.ja}</p> : <p className="en big" lang="en">{it.en}</p>}<Say text={it.en} settings={settings} /></>;
   return (
     <>
@@ -104,11 +121,11 @@ function Back({ it, mode, settings }) {
 function Run({ set, state, settings, setSettings, setRec, onCard, onDone }) {
   const { mode } = set, u = unit(mode), total = set.cards.length;
   const [queue, setQueue] = useState(() => set.cards.map((c, no) => ({ ...c, no })));
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), [hint, setHint] = useState(0);
   const [res, setRes] = useState([]);                          // 番号ごとの結果（good / easy / again）
   const [redo, setRedo] = useState(() => new Set());
   const from = useRef(Date.now()), at = useRef(0), sum = useRef({ c: 0, sec: 0 });
-  const ans = useRef(null);
+  const ans = useRef(null), pad = useRef(null);                // pad：答えの欄の練習（Slash.js）につながるキー操作
   const cur = queue[0], rec = cur && state.prog[cur.key];
 
   useEffect(() => { from.current = Date.now(); at.current = Date.now(); window.scrollTo(0, 0); }, [cur]);
@@ -119,7 +136,11 @@ function Run({ set, state, settings, setSettings, setRec, onCard, onDone }) {
     return () => { hush(); document.removeEventListener('visibilitychange', vis); };
   }, []);
 
-  useEffect(() => { if (open && ans.current) ans.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [open]);   // 本文が長くても、意味が下に隠れないように
+  useEffect(() => {                                            // 本文が長くても、意味が下に隠れないように。ヒントが消えて行き過ぎたときは、答えの先頭へ戻す
+    const el = open && ans.current; if (!el) return;
+    window.scrollTo(0, window.scrollY);                        // ヒントを追うスクロールが残っていれば止める
+    if (el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' }); else el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [open]);
 
   const end = (r = res, s = redo) => { hush(); onDone({ ...sum.current, res: r, redo: s }); };
   const reveal = () => {
@@ -135,7 +156,7 @@ function Run({ set, state, settings, setSettings, setRec, onCard, onDone }) {
     const r = [...res]; r[cur.no] = g; setRes(r);
     const s = again ? new Set(redo).add(cur.no) : redo; setRedo(s);
     const rest = queue.slice(1); if (again) rest.splice(Math.min(6, rest.length), 0, { ...cur });     // 「もう一度」は6問あとに戻す
-    hush(); setOpen(false); setQueue(rest);
+    hush(); setOpen(false); setHint(0); setQueue(rest);
     if (!rest.length) end(r, s);
   };
 
@@ -144,6 +165,8 @@ function Run({ set, state, settings, setSettings, setRec, onCard, onDone }) {
     if (!cur || e.isComposing || e.repeat || Date.now() - at.current < 150) return;
     if (e.key === 'Escape') { end(); return; }
     if (['Enter', ' '].includes(e.key) && /BUTTON|A/.test(e.target.tagName)) return;
+    if (open && pad.current && pad.current(e.key)) { e.preventDefault(); return; }
+    if (!open && mode === 'sj' && e.key.toLowerCase() === 'h') { setHint((n) => Math.min(n + 1, stepsOf(cur.it).length)); return; }
     if (!open && ['Enter', ' '].includes(e.key)) { e.preventDefault(); reveal(); }
     else if (open) { const g = { 1: 'again', 2: 'good', 3: 'easy', Enter: 'good', ' ': 'good' }[e.key]; if (g) { e.preventDefault(); answer(g); } }
   };
@@ -156,12 +179,12 @@ function Run({ set, state, settings, setSettings, setRec, onCard, onDone }) {
       <header><button className="plain" onClick={() => end()}>終わる</button><span className="num">{cur.no + 1} / {num(total)}{u}{res[cur.no] === 'again' && '　やり直し'}</span><span className="right"><Star rec={rec} onChange={(r) => setRec(cur.key, r)} word /><SoundToggle settings={settings} setSettings={setSettings} /></span></header>
       {total <= 60 ? <div className="seg" aria-hidden="true">{Array.from({ length: total }, (_, i) => <i key={i} className={(res[i] || '') + (i === cur.no ? ' cur' : '')} />)}</div>
         : <div className="seg bar" aria-hidden="true"><i className="good" style={{ width: `${(done / total) * 100}%` }} /></div>}
-      <section className="ask" onClick={(e) => { if (!open && !e.target.closest('button')) reveal(); }}>
+      <section className="ask" onClick={(e) => { if (!open && !e.target.closest('button, .hints')) reveal(); }}>
         <p className="src">{it.src.title.replace(/（.*$/, '')}</p>
-        <Front it={it} mode={mode} open={open} ja={settings.cardJa} />
+        <Front it={it} mode={mode} open={open} ja={settings.cardJa} hint={hint} onHint={() => setHint(hint + 1)} />
         {mode === 'pj' && it.ctx && it.ctx.spans.length > 0 && !open && <button className="plain" onClick={() => setSettings({ cardJa: !settings.cardJa })}>{settings.cardJa ? '文の訳を隠す' : '文の訳も見る'}</button>}
       </section>
-      {open && <section className="answer" aria-live="polite"><i ref={ans} className="peekline" /><Back it={it} mode={mode} settings={settings} /></section>}
+      {open && <section className="answer" aria-live="polite"><i ref={ans} className="peekline" /><Back it={it} mode={mode} settings={settings} pad={pad} /></section>}
       <div className="dock">
         {open ? <div className="three">{[['again', 'もう一度'], ['good', 'できた'], ['easy', '余裕']].map(([g, l]) => <button key={g} className={'btn ' + (g === 'good' ? 'solid' : g)} onClick={() => answer(g)}>{l}<small>{next(g)}</small></button>)}</div>
           : <button className="btn solid" onClick={reveal}>答えを見る</button>}
