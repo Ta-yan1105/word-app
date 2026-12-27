@@ -9,6 +9,8 @@ const line = (items, prog) => {
   return ok.map((it) => [rank(it), it]).sort((a, b) => b[0] - a[0]).map((x) => x[1]);
 };
 
+const jaOf = (it) => it.exJa.replace(/（[^）]*）/g, '');
+
 export default function Drive({ items, state, settings, setSettings, onHeard, onEnd, onClose }) {
   const list = useMemo(() => line(items, state.prog), []);      // eslint-disable-line react-hooks/exhaustive-deps
   const [i, setI] = useState(0), [on, setOn] = useState(false), [step, setStep] = useState('');
@@ -24,7 +26,7 @@ export default function Drive({ items, state, settings, setSettings, onHeard, on
       const it = list[n], t0 = Date.now(), s = conf.current, gap = (wordCount(it.exEn) * 420 + 1200) * s.gap;
       const en = () => speak(it.exEn, { rate: s.rate, voice: s.voice, vary: s.vary });
       setI(n); setStep('ask');
-      if (s.drive === 'ja') { await speak(it.exJa.replace(/（[^）]*）/g, ''), { lang: 'ja' }); if (!live()) return; await wait(gap); if (!live()) return; setStep('answer'); await en(); }
+      if (s.drive === 'ja') { await speak(jaOf(it), { lang: 'ja' }); if (!live()) return; await wait(gap); if (!live()) return; setStep('answer'); await en(); }
       else { setStep('answer'); await en(); }
       if (!live()) return;
       await wait(s.drive === 'ja' ? gap * 0.6 : gap); if (!live()) return;

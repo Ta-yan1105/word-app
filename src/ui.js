@@ -32,7 +32,15 @@ export const Marked = ({ en, spans }) => {
   return <>{out}{en.slice(at)}</>;
 };
 
-export const Say = ({ text, settings }) => canSpeak && (
+/** 音の出る・出ないを、その場で切り替える（押したあとに選択を外すのは、次のスペースキーで「答えを見る」に戻れるように） */
+export const SoundToggle = ({ settings, setSettings, label }) => (
+  <button className={'sound' + (settings.mute ? ' off' : '')} aria-pressed={!settings.mute} aria-label={settings.mute ? '音を出す' : '音を消す'} onClick={(e) => { setSettings({ mute: !settings.mute }); e.currentTarget.blur(); }}>
+    <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 7.5h3L10.5 4v12L6 12.5H3z" fill="currentColor" />{settings.mute ? <path d="M13.5 7.5l5 5M18.5 7.5l-5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /> : <path d="M13 7.2a4 4 0 0 1 0 5.6M15 5a7 7 0 0 1 0 10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />}</svg>
+    {label && (settings.mute ? '音なし' : '音あり')}
+  </button>
+);
+
+export const Say = ({ text, settings }) => canSpeak && !settings.mute && (
   <button className="say" aria-label="読み上げる" onClick={(e) => { e.stopPropagation(); speak(text, { rate: settings.rate, voice: settings.voice }); }}>
     <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 7.5h3L10.5 4v12L6 12.5H3z" fill="currentColor" /><path d="M13 7.2a4 4 0 0 1 0 5.6M15 5a7 7 0 0 1 0 10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
   </button>

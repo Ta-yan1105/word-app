@@ -18,8 +18,31 @@ export const LoadMaterial = ({ material, onFiles, message, first }) => {
   );
 };
 
+const SAMPLE = 'Easy learning is like writing in sand: here today and gone tomorrow.';
+function Sound({ settings, setSettings }) {
+  const [voices] = useState(englishVoices);
+  const test = (rate = settings.rate) => setTimeout(() => speak(SAMPLE, { rate }), 60);   // 設定が行き渡ってから鳴らす
+  return (
+    <section>
+      <h2>音声</h2>
+      <Choice name="sound" value={settings.mute} options={[[false, '音あり'], [true, '音なし']]} onPick={(mute) => { setSettings({ mute }); if (!mute) test(); }} />
+      {settings.mute ? <p className="small">読み上げを止め、聞き取りの問題と「耳だけ」を出しません。</p> : (
+        <>
+          {voices.length > 1 && <label className="field">声<select value={settings.voice} onChange={(e) => { setSettings({ voice: e.target.value }); test(); }}><option value="">おまかせ（いちばん自然なもの）</option>{voices.map((v) => <option key={v.voiceURI} value={v.name}>{v.name}（{v.lang}）</option>)}</select></label>}
+          <p className="cap">速さ</p>
+          <Choice name="rate" value={settings.rate} options={[[0.9, 'ゆっくり'], [1.1, 'ふつう'], [1.3, '速い'], [1.5, 'とても速い']]} onPick={(rate) => { setSettings({ rate }); test(rate); }} />
+          <label className="check"><input type="checkbox" checked={settings.vary} onChange={(e) => setSettings({ vary: e.target.checked })} />聞き取りでは、文ごとに声を変える</label>
+          <label className="check"><input type="checkbox" checked={settings.auto} onChange={(e) => setSettings({ auto: e.target.checked })} />答え合わせのときに読み上げる</label>
+          <button className="btn" onClick={() => test()}>試しに聞く</button>
+          <p className="small">Mac では Microsoft Edge で開くと、無料の自然な声を選べます。iPhone では端末の標準の声だけです。人の発音は、各語句の YouGlish で聞けます。</p>
+        </>
+      )}
+    </section>
+  );
+}
+
 export default function Settings({ material, books, settings, setSettings, onFiles, message, user, syncInfo, onSignIn, onSignOut, onSync, onExport, onImport, deckCount }) {
-  const restore = useRef(null), [voices] = useState(englishVoices);
+  const restore = useRef(null);
   const toggle = (b) => setSettings({ off: settings.off.includes(b) ? settings.off.filter((x) => x !== b) : [...settings.off, b] });
   return (
     <main className="page">
@@ -35,13 +58,7 @@ export default function Settings({ material, books, settings, setSettings, onFil
         <h2>答え方</h2>
         <Choice name="style" value={settings.style} options={[['type', '打って答える（自動採点）'], ['voice', '声に出して答える（自分で判定）']]} onPick={(style) => setSettings({ style })} />
       </section>
-      <section>
-        <h2>音声</h2>
-        <Choice name="rate" value={settings.rate} options={[[0.9, 'ゆっくり'], [1.1, 'ふつう'], [1.3, '速い'], [1.5, 'とても速い']]} onPick={(rate) => { setSettings({ rate }); speak('Desirable difficulties make learning stick.', { rate, voice: settings.voice }); }} />
-        <label className="check"><input type="checkbox" checked={settings.vary} onChange={(e) => setSettings({ vary: e.target.checked })} />聞き取りでは、毎回ちがう声にする</label>
-        <label className="check"><input type="checkbox" checked={settings.auto} onChange={(e) => setSettings({ auto: e.target.checked })} />答え合わせのときに読み上げる</label>
-        {voices.length > 1 && <label className="field">いつもの声<select value={settings.voice} onChange={(e) => { setSettings({ voice: e.target.value }); speak('Desirable difficulties make learning stick.', { rate: settings.rate, voice: e.target.value }); }}><option value="">おまかせ</option>{voices.map((v) => <option key={v.name} value={v.name}>{v.name}（{v.lang}）</option>)}</select></label>}
-      </section>
+      <Sound settings={settings} setSettings={setSettings} />
       <section>
         <h2>ほかの端末と同期</h2>
         {user ? (

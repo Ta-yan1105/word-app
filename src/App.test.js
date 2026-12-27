@@ -1,6 +1,7 @@
 // 訓練エンジンの確認（npm test）
 import { addLog, buildItems, buildTalks, cardDue, cardNew, cardWeak, cardsOf, createSession, dayOf, emptyState, formatFor, formatsOf, grade, gradeCard, isDue, isWeak, markup, mergeState, nextPace, parseHubFile, sameText, sumLog } from './engine';
 import { booksOf, buildPages, groupsOf, labelOf } from './range';
+import { buildPassages, countOf, makeChoice, makeCloze, makeInsert } from './reading';
 
 const entry = {
   id: 'x-p1', title: 'Book p.1（見出し）', date: '2026-12-27', series: 'Book 本文', page: 1,
@@ -105,4 +106,45 @@ test('範囲は本ごと・10ページごとにまとまり、呼び名が付く
   expect(make[1]).toMatchObject({ badge: 'p.1', name: '見出し1' });
   const pick = (...n) => make.filter((p) => !p.sec && n.includes(p.page));
   expect(labelOf(pick(3), pages)).toBe('Make p.3'); expect(labelOf(pick(1, 2, 3, 7), pages)).toBe('Make p.1〜3・7'); expect(labelOf(make, pages)).toBe('Make');
+});
+
+/* ---------- 音 ---------- */
+test('音なしのときは、聞き取りを出さない', () => {
+  expect([0, 1, 2, 3].map((n) => formatFor(phrase, { n }, null, true))).toEqual(['cloze', 'compose', 'own', 'cloze']);
+  const many = buildItems(Array.from({ length: 8 }, (_, i) => ({ ...entry, id: 'x' + i }))), prog = {};
+  many.forEach((it) => { prog[it.k] = { n: 2, i: 1, e: 2.3, l: 0, d: day, t: 1 }; });
+  let quiet = false; const s = createSession({ items: many, prog, muted: () => quiet });
+  let q = s.next(); while (q.fmt !== 'listen') q = s.next();
+  s.after(q, { ok: false }, prog[q.it.k]); quiet = true;      // 途中で音を消しても、間違えた聞き取りは別の形で戻る
+  for (q = s.next(); q; q = s.next()) expect(q.fmt).not.toBe('listen');
+});
+
+/* ---------- 読解 ---------- */
+const story = (id, n = 8) => {
+  const S = Array.from({ length: n }, (_, i) => `${i % 2 ? 'However, the' : 'The'} careful student number ${i} in class ${id} will quickly recall item${id}x${i} and then carry on with the lesson.`);
+  return { id, title: `Book p.${id}`, series: 'Book 本文', page: 1, date: '', cards: [...S.map((en) => ({ t: 'sentence', en, ja: '訳' })),
+    ...S.map((en, s) => { const w = `item${id}x${s}`, a = en.indexOf(w); return { t: 'phrase', en: w, ja: '語', ex: '', s, h: [[a, a + w.length]] }; })] };
+};
+const books = buildPassages([story('a'), story('b'), { ...story('c'), kind: 'material' }, { ...story('d'), series: 'Book まとめ' }], { sum: {}, q: [{ ids: ['a'], q: 'Q' }], mc: { a: [{ q: 'Why?', o: ['right', 'w1', 'w2', 'w3'], s: [2], w: '理由' }] } });
+test('読解の本文は、続きもののページだけから作る', () => {
+  expect(books.map((p) => p.id)).toEqual(['a', 'b']);
+  expect(['c', 'b', 'i'].map((m) => countOf(books[0], m))).toEqual([2, 3, 1]); expect(countOf(books[1], 'c')).toBe(0);
+});
+test('穴埋めは、答えがすべて語群にあり、本文にある語をまぎれさせない', () => {
+  for (let k = 0; k < 30; k++) {
+    const { blanks, bank } = makeCloze(books[0], books, {});
+    expect(new Set(blanks.map((b) => b.s)).size).toBe(blanks.length);
+    blanks.forEach((b) => { expect(bank).toContain(b.ans); expect(books[0].sents[b.s].en.slice(b.a, b.b)).toBe(b.ans); });
+    bank.filter((w) => !blanks.some((b) => b.ans === w)).forEach((w) => expect(books[0].sents.map((s) => s.en).join(' ')).not.toContain(w));
+  }
+  const weak = books[0].spans[5]; expect(makeCloze(books[0], books, { [weak.key + ':j']: { w: 1, l: 1 } }).blanks.map((b) => b.key)).toContain(weak.key);
+});
+test('抜けた文は、選んだ場所に戻すと元の本文になる', () => {
+  for (let k = 0; k < 30; k++) {
+    const m = makeInsert(books[0]), back = [...m.rest]; back.splice(m.at, 0, m.sent);
+    expect(back).toEqual(books[0].sents); expect(m.gaps).toHaveLength(4); expect(m.gaps).toContain(m.at); expect(new Set(m.gaps).size).toBe(4);
+  }
+});
+test('四択は混ぜても正解が1つ', () => {
+  const c = makeChoice(books[0].mc[0]); expect(c.options.filter((o) => o.ok).map((o) => o.t)).toEqual(['right']); expect(c.options).toHaveLength(4); expect(c.from).toEqual([2]);
 });

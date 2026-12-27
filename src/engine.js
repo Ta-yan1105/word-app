@@ -114,7 +114,7 @@ export function buildTalks(catalog = [], concepts) {
 /* ---------- 出題の形 ---------- */
 export const FORMATS = {
   cloze: '原文の穴を埋める', recall: '英語で言う', compose: '英語にする', listen: '聞き取る',
-  own: '自分の文で使う', rebuild: '原文を組み立てる', talk: '話す', card: '一問一答',
+  own: '自分の文で使う', rebuild: '原文を組み立てる', talk: '話す', card: '一問一答', read: '読解',
 };
 export function formatsOf(it) {
   if (it.type === 'sentence') return it.n >= 5 && it.n <= 24 && !badForm(it.en) ? ['rebuild', ...(it.n <= 16 ? ['listen'] : [])] : [];
@@ -124,8 +124,8 @@ export function formatsOf(it) {
   f.push('own');
   return f;
 }
-export const formatFor = (it, rec, only) => {
-  const f = formatsOf(it);
+export const formatFor = (it, rec, only, mute = false) => {              // 音なしのときは、聞き取りを飛ばす
+  const f = formatsOf(it).filter((x) => !(mute && x === 'listen'));
   if (only) return f.includes(only) ? only : null;
   return f.length ? f[((rec && rec.n) || 0) % f.length] : null;       // 正解するたびに次の形へ進む
 };
@@ -236,8 +236,8 @@ export function gradeCard(rec, g, { redo = false } = {}, now = Date.now()) {
 }
 
 /* ---------- 1回の訓練 ---------- */
-export function createSession({ items, prog, only = null, weak = false }) {
-  const day = dayOf(), can = (it) => formatFor(it, prog[it.k], only);
+export function createSession({ items, prog, only = null, weak = false, muted = () => false }) {
+  const day = dayOf(), can = (it) => formatFor(it, prog[it.k], only, muted());
   const pool = items.filter((it) => can(it) && !(prog[it.k] && prog[it.k].x));
   const urgency = (r) => (r.s ? 50 : 0) + (r.w ? 20 : 0) + (day - r.d) / Math.max(1, r.i) + Math.random() * 0.5;
   const due = pool.filter((it) => (weak ? isWeak(prog[it.k]) : isDue(prog[it.k], day)))
@@ -276,7 +276,7 @@ export function createSession({ items, prog, only = null, weak = false }) {
     next() {
       const x = take();
       if (!x) return null;
-      const fmt = x.fmt || can(x.it) || formatFor(x.it, prog[x.it.k]);
+      const fmt = (x.fmt === 'listen' && muted() ? null : x.fmt) || can(x.it) || formatFor(x.it, prog[x.it.k], null, muted());
       no++; lastF = [fmt, lastF[0]]; lastSrc = x.it.src.id;
       return { it: x.it, fmt, again: !!x.again, isNew: isFresh(prog[x.it.k]) && !x.again, no };
     },

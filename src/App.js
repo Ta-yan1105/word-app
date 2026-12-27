@@ -1,11 +1,14 @@
 // REDLINE：英語学習ハブで読んだものを、使えるまで鍛える自分専用の訓練アプリ
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './App.css';
 import { addLog, bookOf, buildItems, buildTalks, dayOf, dayParts, formatsOf, isDue, isWeak, mergeState, nextPace, parseHubFile, sumLog } from './engine';
 import { deviceId, getLocal, loadSettings, loadState, oldDecks, saveSettings, setLocal, signIn, signOut, sync, watchUser, writeStudyLog } from './store';
-import { mins } from './ui';
+import { setSound } from './speech';
+import { mins, SoundToggle } from './ui';
 import { buildPages, labelOf } from './range';
+import { buildPassages } from './reading';
 import Cards from './Cards';
+import Reader from './Reader';
 import Drill from './Drill';
 import Talk from './Talk';
 import Drive from './Drive';
@@ -25,11 +28,13 @@ export default function App() {
   const [syncInfo, setSyncInfo] = useState({ state: 'idle', at: 0 });
   const [message, setMessage] = useState(null);
   const [tab, setTab] = useState('home');
-  const [run, setRun] = useState(null);                       // { kind: 'cards' | 'drill' | 'talk' | 'drive', ... }
+  const [run, setRun] = useState(null);                       // { kind: 'cards' | 'read' | 'drill' | 'talk' | 'drive', ... }
   const now = useRef(null), dev = useRef(deviceId()), who = useRef(null), busy = useRef(false);
 
   const update = useCallback((fn) => { now.current = fn(now.current); setState(now.current); setLocal('state', now.current).catch(() => setMessage({ bad: true, text: 'この端末に進捗を保存できませんでした。空き容量を確認してください。' })); }, []);
   const setSettings = useCallback((patch) => setSet((s) => { const n = { ...s, ...patch }; saveSettings(n); return n; }), []);
+
+  useLayoutEffect(() => setSound({ mute: settings.mute, voice: settings.voice }), [settings.mute, settings.voice]);
 
   const syncNow = useCallback(async () => {
     if (!who.current || busy.current) return;
@@ -78,6 +83,7 @@ export default function App() {
   const talks = useMemo(() => buildTalks(catalog || [], material && material.concepts), [catalog, material]);
   const books = useMemo(() => { const n = {}; (catalog || []).forEach((e) => { const b = bookOf(e); n[b] = (n[b] || 0) + e.cards.length; }); if (settings.decks) decks.forEach((d) => { n['旧版：' + d.name] = d.cards.length; }); return Object.entries(n).sort((a, b) => b[1] - a[1]); }, [catalog, decks, settings.decks]);
   const pages = useMemo(() => buildPages(catalog || [], settings.decks ? decks : [], (my || []).some((m) => !m.del)), [catalog, decks, my, settings.decks]);
+  const passages = useMemo(() => buildPassages(catalog || [], material && material.concepts), [catalog, material]);
   const active = useMemo(() => items.filter((it) => !settings.off.includes(it.src.book)), [items, settings.off]);
   const activeTalks = useMemo(() => talks.filter((t) => !settings.off.includes(t.src.book)), [talks, settings.off]);
 
@@ -86,6 +92,7 @@ export default function App() {
   /* 訓練の記録 */
   const setRec = (k, rec) => update((s) => ({ ...s, prog: { ...s.prog, [k]: rec } }));
   const onAnswer = (q, rec, r) => update((s) => ({ ...s, prog: { ...s.prog, [q.it.k]: rec }, log: r ? addLog(s.log, dev.current, { ...r, fmt: q.fmt }) : s.log }));
+  const onPage = (recs, logs) => update((s) => ({ ...s, prog: { ...s.prog, ...recs }, log: logs.reduce((l, r) => addLog(l, dev.current, { ok: r.ok, sec: r.sec, judged: !r.reading, fmt: 'read' }), s.log) }));
   const onEnd = (t) => {
     if (t.k >= 8) update((s) => ({ ...s, pace: nextPace(s.pace, t.k, t.fk), paceT: Date.now() }));
     if (user && settings.logs && t.sec >= 30) writeStudyLog(user.uid, t.sec, t.c).catch(() => {});
@@ -97,6 +104,7 @@ export default function App() {
   if (run) {
     const common = { state, settings, setSettings, onAnswer, onEnd, onClose: close };
     if (run.kind === 'cards') return <Cards pages={pages} items={items} {...common} setRec={setRec} />;
+    if (run.kind === 'read') return <Reader pages={pages} passages={passages} {...common} onPage={onPage} />;
     if (run.kind === 'talk') return <Talk talks={activeTalks} {...common} />;
     if (run.kind === 'drive') return <Drive items={active} {...common} onHeard={(sec) => update((s) => ({ ...s, log: addLog(s.log, dev.current, { sec, judged: false }) }))} />;
     return <Drill key={run.id} items={active} opts={run} {...common} onAgain={() => drill(5, { only: run.only, weak: run.weak })} />;
@@ -134,18 +142,20 @@ function Home({ pages, items, talks, state, settings, setSettings, material, onF
       <div className="brush" role="img" aria-label="限界突破" />
       <div className="col">
         <p className="date">{p.m}月{p.d}日（{p.w}）{today.s > 0 && `　今日は${mins(today.s)}`}</p>
+        <SoundToggle settings={settings} setSettings={setSettings} label />
         {!material && !items.length ? <><h1>まず教材を読み込む</h1><LoadMaterial material={material} onFiles={onFiles} message={message} first /></> : (
           <>
             <button className="quiz" onClick={() => setRun({ kind: 'cards' })}><b>一問一答</b><span>ページを選んで、本文の文で覚える</span>{last && <small>前回：{last}</small>}</button>
+            {material && <button className="quiz alt" onClick={() => setRun({ kind: 'read' })}><b>読解</b><span>本文を読んで、内容の問いと穴埋めに答える</span></button>}
             <h1>総合訓練</h1>
             <p className="lead">{due ? `復習が${due}問あります。` : ''}選んだ時間だけ、形を変えて出ます。</p>
             <div className="start" role="group" aria-label="時間を選んで始める">{[5, 10, 20].map((m) => <button key={m} onClick={() => start(m)}><b>{m}</b>分</button>)}</div>
             <ul className="menu">
               {weak > 0 && <li><button onClick={() => drill(settings.minutes, { weak: true })}>苦手だけ<span>{weak}問</span></button></li>}
               <li><button onClick={() => drill(settings.minutes, { only: 'compose' })}>英作だけ<span>日本語を英語にする</span></button></li>
-              <li><button onClick={() => drill(settings.minutes, { only: 'listen' })}>聞き取りだけ<span>聞いて再現する</span></button></li>
+              {!settings.mute && <li><button onClick={() => drill(settings.minutes, { only: 'listen' })}>聞き取りだけ<span>聞いて再現する</span></button></li>}
               {talks.length > 0 && <li><button onClick={() => setRun({ kind: 'talk' })}>話す<span>要約と問い {talks.length}問</span></button></li>}
-              <li><button onClick={() => setRun({ kind: 'drive' })}>耳だけ<span>画面を見ずに練習する</span></button></li>
+              {!settings.mute && <li><button onClick={() => setRun({ kind: 'drive' })}>耳だけ<span>画面を見ずに練習する</span></button></li>}
             </ul>
           </>
         )}

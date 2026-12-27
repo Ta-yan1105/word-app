@@ -1,42 +1,46 @@
-// 読み上げ（音声合成）・声の文字起こし・画面を消さない設定
+// 読み上げ・声の文字起こし・録音・画面を消さない設定
+// 読み上げは端末に入っている声だけを使う（料金はかからず、英文を外に送ることもない）
+import { dayOf, hash } from './engine';
 
 /* ---------- 読み上げ ---------- */
-// Mac / iPhone には効果音のような声も入っているので、使える声だけを名前で選ぶ
-const GOOD = /Samantha|Alex|Ava|Allison|Susan|Tom|Evan|Nathan|Joelle|Noelle|Zoe|Daniel|Kate|Serena|Oliver|Stephanie|Jamie|Karen|Lee|Matilda|Moira|Fiona|Tessa|Rishi|Aaron|Nicky|Google (US|UK)|Microsoft/;
+let conf = { mute: false, voice: '' }, current = 0, release = () => {};
 const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
+export const canSpeak = !!synth;
+export const hush = () => { current++; if (synth) synth.cancel(); release(); release = () => {}; };
+/** 画面が変わるたびに App.js から呼ばれる */
+export const setSound = (c) => { conf = { ...conf, ...c }; if (conf.mute) hush(); };
+
+// Mac / iPhone には効果音のような声も入っているので、使える声だけを名前で選び、自然なものを先に並べる
+// Mac の Microsoft Edge で開くと、無料の自然な声（Online (Natural)）が使える
+const GOOD = /Samantha|Alex|Ava|Allison|Susan|Tom|Evan|Nathan|Joelle|Noelle|Zoe|Daniel|Kate|Serena|Oliver|Stephanie|Jamie|Karen|Lee|Matilda|Moira|Fiona|Tessa|Rishi|Aaron|Nicky|Google (US|UK)|Microsoft/;
+const rank = (v) => { const s = v.name + v.voiceURI; return /natural/i.test(s) ? 6 : /premium|プレミアム/i.test(s) ? 5 : /enhanced|拡張/i.test(s) ? 4 : /^Google/.test(v.name) ? 3 : /Samantha|Daniel/.test(v.name) ? 2 : 1; };
+const near = (v) => (v.lang === 'en-US' ? 2 : /^en[-_](GB|AU|CA)/.test(v.lang) ? 1 : 0);
+const list = (re) => (synth ? synth.getVoices().filter((x) => re.test(x.lang) && !/undefined/.test(x.name)).sort((a, b) => rank(b) - rank(a) || near(b) - near(a)) : []);
+export const englishVoices = () => { const v = list(/^en[-_]/), good = v.filter((x) => GOOD.test(x.name)); return good.length ? good : v.slice(0, 1); };
 if (synth && synth.addEventListener) synth.addEventListener('voiceschanged', () => synth.getVoices());
 
-export const englishVoices = () => {
-  const v = synth ? synth.getVoices().filter((x) => /^en[-_]/.test(x.lang)) : [];
-  const good = v.filter((x) => GOOD.test(x.name));
-  return good.length ? good : v.slice(0, 1);
-};
-const japaneseVoice = () => {
-  const v = synth ? synth.getVoices().filter((x) => /^ja/.test(x.lang)) : [];
-  return v.find((x) => /Premium|Enhanced|拡張|プレミアム/.test(x.name)) || v.find((x) => /Kyoko|Otoya|Google/.test(x.name)) || v[0];
-};
-let current = 0;
-export const canSpeak = !!synth;
-export const hush = () => { current++; if (synth) synth.cancel(); };
+/** 聞き取りの声は、同じ日の同じ文では変えない（聞き直しで声が変わらないように） */
+const pickBy = (a, text) => a[parseInt(hash(text + dayOf()).slice(-5), 36) % a.length];
 
 /** 読み終わると解決する。途中で hush() や次の speak() が呼ばれたら false を返す */
-export function speak(text, { lang = 'en', rate = 1, voice = '', vary = false } = {}) {
-  if (!synth || !text) return Promise.resolve(true);
+export function speak(text, { lang = 'en', rate = 1, vary = false } = {}) {
+  const t = String(text || '').replace(/[*〜～…]/g, ' ').replace(/\s+/g, ' ').trim();
   hush();
+  if (!synth || conf.mute || !t) return Promise.resolve(true);
   const id = current;
   return new Promise((done) => {
-    const u = new SpeechSynthesisUtterance(text.replace(/[*〜～…]/g, ' '));
-    u.lang = lang === 'ja' ? 'ja-JP' : 'en-US'; u.rate = rate;
-    if (lang === 'ja') { const v = japaneseVoice(); if (v) u.voice = v; }
+    const u = new SpeechSynthesisUtterance(t);
+    u.lang = lang === 'ja' ? 'ja-JP' : 'en-US'; u.rate = lang === 'ja' ? 1 : rate;
+    if (lang === 'ja') { const all = list(/^ja/), v = all.find((x) => rank(x) > 2) || all.find((x) => /Kyoko|Otoya/.test(x.name)) || all[0]; if (v) u.voice = v; }
     else {
-      const all = englishVoices();
-      const v = vary && all.length > 1 ? all[Math.floor(Math.random() * all.length)] : all.find((x) => x.name === voice) || all[0];
+      const all = englishVoices(), best = all.filter((v) => rank(v) === rank(all[0]) && near(v)).slice(0, 5);
+      const v = vary && best.length > 1 ? pickBy(best, t) : all.find((x) => x.name === conf.voice) || all[0];
       if (v) { u.voice = v; u.lang = v.lang; }
     }
     let over = false;
     const end = () => { if (over) return; over = true; clearTimeout(guard); done(id === current); };
-    const guard = setTimeout(end, 4000 + (text.length * (lang === 'ja' ? 320 : 130)) / rate);   // 終了の合図が来ない端末がある
-    u.onend = end; u.onerror = end;
+    const guard = setTimeout(end, 4000 + (t.length * (lang === 'ja' ? 320 : 130)) / rate);   // 終了の合図が来ない端末がある
+    release = end; u.onend = end; u.onerror = end;
     synth.speak(u);
   });
 }

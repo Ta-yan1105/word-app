@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createSession, answerOf, lineFor, sameText, grade, nextPace, dayOf, dayParts } from './engine';
 import { speak, hush, dictate, canDictate, keepAwake } from './speech';
-import { Redline, RedPen, Reveal, Say, clock, sourceOf } from './ui';
+import { Redline, RedPen, Reveal, Say, SoundToggle, clock, sourceOf } from './ui';
 
 const nextDay = (rec) => { const n = rec.d - dayOf(); if (n <= 1) return '明日'; const p = dayParts(rec.d); return `${p.m}/${p.d}`; };
 
@@ -43,10 +43,14 @@ const ORDER = {
 };
 const JUDGE = { compose: '伝わる英文になりましたか。', rebuild: '意味と形を再現できましたか。', own: '自然な英文になりましたか。' };
 
-export default function Drill({ items, state, settings, opts, onAnswer, onEnd, onClose, onAgain }) {
+/** 答え合わせで読み上げる英文 */
+const aloud = ({ it, fmt }) => (fmt === 'own' ? '' : fmt === 'cloze' && it.ctx.en.length < 120 ? it.ctx.en : answerOf(it, fmt));
+
+export default function Drill({ items, state, settings, setSettings, opts, onAnswer, onEnd, onClose, onAgain }) {
   const [prog] = useState(() => ({ ...state.prog }));
   const [startPace] = useState(state.pace);
-  const [session] = useState(() => createSession({ items, prog, only: opts.only, weak: opts.weak }));
+  const quiet = useRef(settings.mute); quiet.current = settings.mute;
+  const [session] = useState(() => createSession({ items, prog, only: opts.only, weak: opts.weak, muted: () => quiet.current }));
   const [q, setQ] = useState(() => session.next());
   const [phase, setPhase] = useState('ask');                 // ask 出題中 → judge 自分で判定 / done 採点ずみ
   const [res, setRes] = useState(null);
@@ -91,7 +95,7 @@ export default function Drill({ items, state, settings, opts, onAnswer, onEnd, o
     else if (same) go('done', { ...r, ok: true });
     else if (typing && ['cloze', 'recall', 'listen'].includes(q.fmt)) go('done', { ...r, ok: false });
     else go('judge', r);
-    if (settings.auto && q.fmt !== 'own') speak(q.fmt === 'cloze' && q.it.ctx.en.length < 120 ? q.it.ctx.en : answer, { rate: settings.rate, voice: settings.voice });
+    if (settings.auto) speak(aloud(q), { rate: settings.rate, voice: settings.voice });
   };
 
   const commit = (r) => {                                     // 「次へ」を押した時点で記録する（それまでは採点を直せる）
@@ -151,7 +155,7 @@ export default function Drill({ items, state, settings, opts, onAnswer, onEnd, o
       <header>
         <button className="plain" onClick={quit}>終わる</button>
         <span className="num">{left > 0 ? clock(left) : '時間です。この問題で終わり'}</span>
-        <span className="num">{tally.c + 1}問目</span>
+        <span className="right"><span className="num">{tally.c + 1}問目</span>{fmt !== 'listen' && <SoundToggle settings={settings} setSettings={setSettings} />}</span>
       </header>
       <Redline key={q.no} line={line} stopped={!ask} />
 
