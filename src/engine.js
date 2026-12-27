@@ -66,13 +66,13 @@ export function buildItems(catalog = [], decks = [], my = []) {
     const sents = e.cards.filter((c) => c.t === 'sentence');
     sents.forEach((c) => {
       const n = wordCount(c.en);
-      if (n >= 5) push({ k: 's' + hash(e.id + '|' + c.en), type: 'sentence', en: c.en, ja: c.ja, chunks: (c.speak || '').split('／').map((x) => x.trim()).filter(Boolean), n, src });
+      if (n) push({ k: 's' + hash(e.id + '|' + c.en), type: 'sentence', en: c.en, ja: c.ja, chunks: (c.speak || '').split('／').map((x) => x.trim()).filter(Boolean), n, src });
     });
     e.cards.filter((c) => c.t === 'phrase').forEach((c) => {
       const sent = c.s != null ? sents[c.s] : null;
       push({
         k: 'p' + hash(e.id + '|' + c.en), type: 'phrase', en: c.en, ja: c.ja, ...splitExample(c.ex),
-        ctx: sent && c.h ? { en: sent.en, ja: sent.ja, spans: c.h } : null,
+        ctx: sent ? { en: sent.en, ja: sent.ja, spans: c.h || [] } : null,
         blank: sent ? usableSpans(sent.en, c.h) : null, say: typable(c.en), src,
       });
     });
@@ -114,10 +114,10 @@ export function buildTalks(catalog = [], concepts) {
 /* ---------- 出題の形 ---------- */
 export const FORMATS = {
   cloze: '原文の穴を埋める', recall: '英語で言う', compose: '英語にする', listen: '聞き取る',
-  own: '自分の文で使う', rebuild: '原文を組み立てる', talk: '話す',
+  own: '自分の文で使う', rebuild: '原文を組み立てる', talk: '話す', card: '一問一答',
 };
 export function formatsOf(it) {
-  if (it.type === 'sentence') return it.n <= 24 && !badForm(it.en) ? ['rebuild', ...(it.n <= 16 ? ['listen'] : [])] : [];
+  if (it.type === 'sentence') return it.n >= 5 && it.n <= 24 && !badForm(it.en) ? ['rebuild', ...(it.n <= 16 ? ['listen'] : [])] : [];
   const f = [];
   if (it.blank) f.push('cloze'); else if (it.say) f.push('recall');
   if (it.exEn) { f.push('compose'); if (wordCount(it.exEn) <= 14) f.push('listen'); }
@@ -207,6 +207,34 @@ export const isDue = (rec, day = dayOf()) => !!rec && !rec.x && (!!rec.s || (rec
 export const isWeak = (rec) => !!rec && !rec.x && (!!rec.w || (rec.l >= 2 && rec.i < 10));
 export const isFresh = (rec) => !rec || (rec.d == null && !rec.x && !rec.s);
 
+/* ---------- 一問一答 ----------
+   記録は「語句の目印＋向き」ごとに持つ。間隔の決め方は、Mac のハブの想起テストと同じ                         */
+export const CARD_MODES = { pe: '語句 英→日', pj: '語句 日→英', se: '文 英→日', sj: '文 日→英' };
+export const cardsOf = (items, mode) =>
+  items.filter((it) => (mode[0] === 'p' ? it.type === 'phrase' : it.type === 'sentence') && !(mode === 'sj' && badForm(it.en)))
+    .map((it) => ({ it, key: it.k + (mode[1] === 'e' ? ':e' : ':j') }));
+export const cardNew = (r) => !r || (!r.n && !r.l);
+export const cardDue = (r, day = dayOf()) => !r || r.d == null || r.d <= day;
+export const cardWeak = (r) => !!r && !!r.w;
+export const PICKS = { due: ['今日の分', cardDue], weak: ['苦手', cardWeak], fresh: ['まだ', cardNew], all: ['すべて', () => true] };
+
+/** g は again（もう一度）/ good（できた）/ easy（余裕）。redo はこの回で一度「もう一度」にしたもの */
+export function gradeCard(rec, g, { redo = false } = {}, now = Date.now()) {
+  const day = dayOf(now), r = { n: 0, i: 0, e: 2.5, l: 0, ...rec }, early = r.n > 0 && r.d > day;   // 予定日より前の自主練習では、次の予定を動かさない
+  if (g === 'again') { r.l++; r.w = 1; r.n = 0; r.i = 0; r.e = Math.max(1.3, r.e - 0.2); r.d = day; }
+  else {
+    const easy = g === 'easy';
+    if (!early) {
+      r.n++; if (easy) r.e += 0.15;
+      r.i = Math.min(365, Math.max(1, r.n === 1 ? (easy ? 3 : 1) : r.n === 2 ? (easy ? 7 : 3) : Math.round(r.i * r.e * (easy ? 1.4 : 1))));
+      r.d = day + r.i;
+    }
+    if ((easy && !redo) || (!early && r.n >= 3)) delete r.w;
+  }
+  r.t = now;
+  return r;
+}
+
 /* ---------- 1回の訓練 ---------- */
 export function createSession({ items, prog, only = null, weak = false }) {
   const day = dayOf(), can = (it) => formatFor(it, prog[it.k], only);
@@ -266,7 +294,7 @@ export function addLog(log, dev, { ok, sure, fast, fmt, sec, judged = true }, no
   x.s = Math.round((x.s + Math.min(sec, 240)) * 10) / 10;
   if (judged) {
     x.c++; if (ok) x.k++; if (ok && fast) x.fk++;
-    if (sure) { x.sn++; if (ok) x.sk++; } else { x.mn++; if (ok) x.mk++; }
+    if (sure === true) { x.sn++; if (ok) x.sk++; } else if (sure === false) { x.mn++; if (ok) x.mk++; }   // 一問一答は自信を聞かないので数えない
     const f = x.f[fmt] || [0, 0]; x.f = { ...x.f, [fmt]: [f[0] + (ok ? 1 : 0), f[1] + 1] };
   }
   return { ...log, [day]: { ...d, [dev]: x } };

@@ -4,6 +4,8 @@ import './App.css';
 import { addLog, bookOf, buildItems, buildTalks, dayOf, dayParts, formatsOf, isDue, isWeak, mergeState, nextPace, parseHubFile, sumLog } from './engine';
 import { deviceId, getLocal, loadSettings, loadState, oldDecks, saveSettings, setLocal, signIn, signOut, sync, watchUser, writeStudyLog } from './store';
 import { mins } from './ui';
+import { buildPages, labelOf } from './range';
+import Cards from './Cards';
 import Drill from './Drill';
 import Talk from './Talk';
 import Drive from './Drive';
@@ -23,7 +25,7 @@ export default function App() {
   const [syncInfo, setSyncInfo] = useState({ state: 'idle', at: 0 });
   const [message, setMessage] = useState(null);
   const [tab, setTab] = useState('home');
-  const [run, setRun] = useState(null);                       // { kind: 'drill' | 'talk' | 'drive', ... }
+  const [run, setRun] = useState(null);                       // { kind: 'cards' | 'drill' | 'talk' | 'drive', ... }
   const now = useRef(null), dev = useRef(deviceId()), who = useRef(null), busy = useRef(false);
 
   const update = useCallback((fn) => { now.current = fn(now.current); setState(now.current); setLocal('state', now.current).catch(() => setMessage({ bad: true, text: 'この端末に進捗を保存できませんでした。空き容量を確認してください。' })); }, []);
@@ -75,6 +77,7 @@ export default function App() {
   const items = useMemo(() => buildItems(catalog || [], settings.decks ? decks : [], my || []), [catalog, decks, my, settings.decks]);
   const talks = useMemo(() => buildTalks(catalog || [], material && material.concepts), [catalog, material]);
   const books = useMemo(() => { const n = {}; (catalog || []).forEach((e) => { const b = bookOf(e); n[b] = (n[b] || 0) + e.cards.length; }); if (settings.decks) decks.forEach((d) => { n['旧版：' + d.name] = d.cards.length; }); return Object.entries(n).sort((a, b) => b[1] - a[1]); }, [catalog, decks, settings.decks]);
+  const pages = useMemo(() => buildPages(catalog || [], settings.decks ? decks : [], (my || []).some((m) => !m.del)), [catalog, decks, my, settings.decks]);
   const active = useMemo(() => items.filter((it) => !settings.off.includes(it.src.book)), [items, settings.off]);
   const activeTalks = useMemo(() => talks.filter((t) => !settings.off.includes(t.src.book)), [talks, settings.off]);
 
@@ -93,6 +96,7 @@ export default function App() {
 
   if (run) {
     const common = { state, settings, setSettings, onAnswer, onEnd, onClose: close };
+    if (run.kind === 'cards') return <Cards pages={pages} items={items} {...common} setRec={setRec} />;
     if (run.kind === 'talk') return <Talk talks={activeTalks} {...common} />;
     if (run.kind === 'drive') return <Drive items={active} {...common} onHeard={(sec) => update((s) => ({ ...s, log: addLog(s.log, dev.current, { sec, judged: false }) }))} />;
     return <Drill key={run.id} items={active} opts={run} {...common} onAgain={() => drill(5, { only: run.only, weak: run.weak })} />;
@@ -108,7 +112,7 @@ export default function App() {
 
   return (
     <>
-      {tab === 'home' && <Home {...{ items: active, talks: activeTalks, state, settings, setSettings, material, onFiles, message, drill, setRun }} />}
+      {tab === 'home' && <Home {...{ pages, items: active, talks: activeTalks, state, settings, setSettings, material, onFiles, message, drill, setRun }} />}
       {tab === 'browse' && <Browse items={items} state={state} settings={settings} setRec={setRec} setMine={(m) => update((s) => ({ ...s, my: [...s.my.filter((x) => x.k !== m.k), m] }))} />}
       {tab === 'records' && <Records items={items} state={state} />}
       {tab === 'settings' && <Settings {...{ material, books, settings, setSettings, onFiles, message, user, syncInfo, onSync: syncNow, onExport, onImport, deckCount: decks.length }}
@@ -118,22 +122,24 @@ export default function App() {
   );
 }
 
-function Home({ items, talks, state, settings, setSettings, material, onFiles, message, drill, setRun }) {
+function Home({ pages, items, talks, state, settings, setSettings, material, onFiles, message, drill, setRun }) {
   const day = dayOf(), p = dayParts(day), { prog, log } = state;
   const usable = items.filter((it) => formatsOf(it).length);
   const due = usable.filter((it) => isDue(prog[it.k])).length, weak = usable.filter((it) => isWeak(prog[it.k])).length;
-  const today = sumLog(log, day, day), week = sumLog(log, day - 6);
+  const today = sumLog(log, day, day);
+  const last = settings.card.ids.length ? labelOf(pages.filter((x) => settings.card.ids.includes(x.id)), pages) : settings.card.book || '';
   const start = (m) => { setSettings({ minutes: m }); drill(m); };
   return (
     <main className="home">
       <div className="brush" role="img" aria-label="限界突破" />
       <div className="col">
-        <p className="date">{p.m}月{p.d}日（{p.w}）</p>
+        <p className="date">{p.m}月{p.d}日（{p.w}）{today.s > 0 && `　今日は${mins(today.s)}`}</p>
         {!material && !items.length ? <><h1>まず教材を読み込む</h1><LoadMaterial material={material} onFiles={onFiles} message={message} first /></> : (
           <>
-            <h1>{due ? `復習が${due}問あります` : today.c ? '今日の復習は完了' : '新しい語句から始める'}</h1>
-            <p className="lead">{today.s ? `今日は${mins(today.s)}、${today.c}問。` : ''}{week.s ? `この7日で${mins(week.s)}。` : ''}{!week.s && '選んだ時間だけ問題が続きます。'}</p>
-            <div className="start" role="group" aria-label="時間を選んで始める">{[5, 10, 20].map((m) => <button key={m} className={settings.minutes === m ? 'solid' : ''} onClick={() => start(m)}><b>{m}</b>分</button>)}</div>
+            <button className="quiz" onClick={() => setRun({ kind: 'cards' })}><b>一問一答</b><span>ページを選んで、本文の文で覚える</span>{last && <small>前回：{last}</small>}</button>
+            <h1>総合訓練</h1>
+            <p className="lead">{due ? `復習が${due}問あります。` : ''}選んだ時間だけ、形を変えて出ます。</p>
+            <div className="start" role="group" aria-label="時間を選んで始める">{[5, 10, 20].map((m) => <button key={m} onClick={() => start(m)}><b>{m}</b>分</button>)}</div>
             <ul className="menu">
               {weak > 0 && <li><button onClick={() => drill(settings.minutes, { weak: true })}>苦手だけ<span>{weak}問</span></button></li>}
               <li><button onClick={() => drill(settings.minutes, { only: 'compose' })}>英作だけ<span>日本語を英語にする</span></button></li>

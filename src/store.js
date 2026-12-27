@@ -23,7 +23,7 @@ export const deviceId = () => {
 };
 
 /* ---------- 端末ごとの設定 ---------- */
-const DEFAULTS = { style: 'type', rate: 1.1, vary: true, voice: '', auto: true, off: [], minutes: 10, gap: 1, drive: 'ja', rec: 'none', logs: true, decks: false };
+const DEFAULTS = { style: 'type', rate: 1.1, vary: true, voice: '', auto: true, off: [], minutes: 10, gap: 1, drive: 'ja', rec: 'none', logs: true, decks: false, card: { mode: 'pe', date: '', book: null, ids: [], mix: true }, cardJa: false };
 export const loadSettings = () => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('redline_settings') || '{}') }; } catch (e) { return DEFAULTS; } };
 export const saveSettings = (s) => localStorage.setItem('redline_settings', JSON.stringify(s));
 

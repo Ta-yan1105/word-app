@@ -1,5 +1,6 @@
 // 訓練エンジンの確認（npm test）
-import { addLog, buildItems, buildTalks, createSession, dayOf, emptyState, formatFor, formatsOf, grade, isDue, isWeak, markup, mergeState, nextPace, parseHubFile, sameText, sumLog } from './engine';
+import { addLog, buildItems, buildTalks, cardDue, cardNew, cardWeak, cardsOf, createSession, dayOf, emptyState, formatFor, formatsOf, grade, gradeCard, isDue, isWeak, markup, mergeState, nextPace, parseHubFile, sameText, sumLog } from './engine';
+import { booksOf, buildPages, groupsOf, labelOf } from './range';
 
 const entry = {
   id: 'x-p1', title: 'Book p.1（見出し）', date: '2026-12-27', series: 'Book 本文', page: 1,
@@ -75,4 +76,33 @@ test('レッドラインは8割で短く、5割未満で長くなる', () => {
 test('要約と問いを組み立てる', () => {
   const t = buildTalks([entry], { sum: { 'x-p1': { k: ['a'], p: ['b'], m: 'M' }, none: { k: [], p: [], m: '' } }, q: [{ id: 'z', ids: ['x-p1'], type: '説明', q: 'Q', j: 'J', p: ['b'], a: 'A' }] });
   expect(t.map((x) => x.type)).toEqual(['sum', 'q']);
+});
+
+/* ---------- 一問一答 ---------- */
+test('一問一答は、向きごとに別の記録で、ハブと同じ間隔で進む', () => {
+  expect(cardsOf(items, 'pe').map((c) => c.key)).toEqual(items.filter((i) => i.type === 'phrase').map((i) => i.k + ':e'));
+  expect(cardsOf(items, 'sj')).toHaveLength(1);
+  const one = gradeCard(undefined, 'good'), two = gradeCard({ ...one, d: day }, 'good'), three = gradeCard({ ...two, d: day }, 'good');
+  expect([one.i, two.i, three.i]).toEqual([1, 3, 8]); expect(one.d).toBe(day + 1);
+  expect(gradeCard(undefined, 'easy').i).toBe(3);
+  expect(gradeCard(one, 'good')).toMatchObject({ n: 1, d: day + 1 });                       // 予定日より前は動かさない
+});
+test('「もう一度」で苦手が付き、余裕か3回連続で外れる', () => {
+  const miss = gradeCard(undefined, 'again');
+  expect(miss).toMatchObject({ w: 1, d: day, l: 1, n: 0 }); expect(cardWeak(miss)).toBe(true); expect(cardNew(miss)).toBe(false); expect(cardDue(miss)).toBe(true);
+  expect(cardWeak(gradeCard(miss, 'easy'))).toBe(false); expect(cardWeak(gradeCard(miss, 'easy', { redo: true }))).toBe(true);
+  let r = miss; for (let i = 0; i < 3; i++) r = gradeCard({ ...r, d: day }, 'good'); expect(cardWeak(r)).toBe(false);
+});
+test('一問一答は自信の記録に数えない', () => {
+  expect(sumLog(addLog({}, 'mac', { ok: true, fmt: 'card', sec: 4 }), day)).toMatchObject({ c: 1, k: 1, sn: 0, mn: 0, fk: 0, f: { card: [1, 1] } });
+});
+test('範囲は本ごと・10ページごとにまとまり、呼び名が付く', () => {
+  const P = (n, s = '本文') => ({ id: `m${s}${n}`, title: s === '序文' ? `Make 序文 p.ix（前置き）` : `Make p.${n}（見出し${n}）`, series: `Make ${s}`, page: n, seq: n, date: '2026-12-27', cards: [] });
+  const pages = buildPages([P(9, '序文'), ...Array.from({ length: 23 }, (_, i) => P(i + 1)), { id: 'song', kind: 'material', title: '歌', seq: 99, date: '2026-12-23', cards: [] }]);
+  expect(booksOf(pages).map((b) => b.name)).toEqual(['Make', '歌・生教材']);
+  const make = pages.filter((p) => p.book === 'Make');
+  expect(groupsOf(make).map((g) => `${g.name}:${g.items.length}`)).toEqual(['序文:1', 'p.1〜10:10', 'p.11〜20:10', 'p.21〜23:3']);
+  expect(make[1]).toMatchObject({ badge: 'p.1', name: '見出し1' });
+  const pick = (...n) => make.filter((p) => !p.sec && n.includes(p.page));
+  expect(labelOf(pick(3), pages)).toBe('Make p.3'); expect(labelOf(pick(1, 2, 3, 7), pages)).toBe('Make p.1〜3・7'); expect(labelOf(make, pages)).toBe('Make');
 });

@@ -1,5 +1,5 @@
 // 記録：続いているか、身についたか、自分の「わかったつもり」がどれだけ当たっているか
-import { FORMATS, dayOf, dayParts, isFresh, sumLog } from './engine';
+import { FORMATS, formatsOf, dayOf, dayParts, isFresh, sumLog } from './engine';
 import { mins } from './ui';
 
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : null);
@@ -12,8 +12,9 @@ export default function Records({ items, state }) {
   const days = Array.from({ length: 14 }, (_, i) => day - 13 + i).map((d) => ({ d, ...dayParts(d), s: sumLog(log, d, d).s }));
   const max = Math.max(600, ...days.map((x) => x.s)), week = sumLog(log, day - 6), month = sumLog(log, day - 29);
   const sure = pct(month.sk, month.sn), maybe = pct(month.mk, month.mn);
-  const known = items.filter((it) => !isFresh(prog[it.k])), solid = known.filter((it) => (prog[it.k].i || 0) >= 21);
+  const known = items.filter((it) => !isFresh(prog[it.k]) && !(prog[it.k] && prog[it.k].x)), solid = known.filter((it) => (prog[it.k].i || 0) >= 21);
   const own = items.filter((it) => prog[it.k] && prog[it.k].o).sort((a, b) => prog[b.k].t - prog[a.k].t);
+  const usable = items.filter((it) => formatsOf(it).length), cards = items.filter((it) => [':e', ':j'].some((x) => prog[it.k + x] && prog[it.k + x].n)).length;
   const p = Math.round((1 - pace) * 100);
 
   const read = month.sn < 10 ? '「自信あり」と10回以上答えると、見立ての確かさがここに出ます。'
@@ -41,7 +42,7 @@ export default function Records({ items, state }) {
       </section>
       <section>
         <h2>身につき具合</h2>
-        <dl className="facts"><div><dt>定着（3週間以上あけて出る）</dt><dd>{solid.length}</dd></div><div><dt>練習中</dt><dd>{known.length - solid.length}</dd></div><div><dt>まだ出ていない</dt><dd>{items.length - known.length}</dd></div></dl>
+        <dl className="facts"><div><dt>一問一答で「できた」になったもの</dt><dd>{cards}</dd></div><div><dt>総合訓練で定着（3週間以上あけて出る）</dt><dd>{solid.length}</dd></div><div><dt>総合訓練で練習中</dt><dd>{known.length - solid.length}</dd></div><div><dt>総合訓練でまだ出ていない</dt><dd>{usable.filter((it) => isFresh(prog[it.k])).length}</dd></div></dl>
         <p>レッドラインは{p === 0 ? '標準の長さ' : p > 0 ? `標準より${p}%短く` : `標準より${-p}%長く`}{p === 0 ? 'です。' : 'なっています。'}正解の8割を線の内側で出せると、3%ずつ短くなります。</p>
       </section>
       {own.length > 0 && <section><h2>自分で書いた文</h2><ul className="rows">{own.slice(0, 50).map((it) => <li key={it.k} className="row"><div><p className="en" lang="en">{prog[it.k].o}</p><p className="src">{it.en}</p></div></li>)}</ul></section>}
