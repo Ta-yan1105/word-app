@@ -280,6 +280,21 @@ audio { width: 100%; }
 .panel { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--ink); display: grid; gap: 14px; scroll-margin-top: 8px; }
 .panel h2 { margin: 4px 0 -8px; }
 .panel > .plain, .why > .plain { justify-self: start; }
+.panel .phead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 -14px; }
+.phead h2 { margin: 0; }
+.langs { display: flex; gap: 14px; }
+.langs button { min-height: 44px; padding: 0 2px; font-size: 14px; color: var(--sub); border-bottom: 2px solid transparent; }
+.langs [aria-pressed=true] { color: var(--ink); font-weight: 700; border-color: var(--ink); }
+.points .en { font-size: 18px; line-height: 1.5; }
+.points li { border-bottom: 1px solid var(--rule); }
+.points label { border-bottom: 0; }
+.proof { margin: 0 0 14px 5px; padding-left: 21px; border-left: 2px solid var(--red); display: grid; gap: 10px; }
+.proof .where { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; font-size: 13px; color: var(--sub); min-height: 32px; }
+.proof .where b { color: var(--ink); }
+.proof .where .plain { margin-left: auto; font-size: 13px; }
+.proof .en { font-size: 16px; line-height: 1.6; }
+.proof .ja { font-size: 14px; margin: 2px 0 6px; }
+.proof > .plain { justify-self: start; }
 .ask-en { font-size: 20px; line-height: 1.5; }
 .options { display: grid; gap: 8px; }
 .options button { width: 100%; display: flex; gap: 12px; align-items: baseline; text-align: left; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 3px; }

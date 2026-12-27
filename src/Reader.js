@@ -2,13 +2,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PICKS, gradeCard, sameText } from './engine';
 import { labelOf, ordered } from './range';
-import { READ_MODES, VOLUMES, countOf, makeChoice, makeCloze, readKey } from './reading';
+import { READ_MODES, VOLUMES, countOf, makeChoice, makeCloze, pageName, pickOpen, proofOf, readKey } from './reading';
 import { Picks, Range, firstPick, inRange, num, restore, when } from './PagePicker';
 import { hush } from './speech';
+import Points from './Points';
 import { Redline, Say, SoundToggle } from './ui';
 
 const PASS = 0.9;                                              // 9割できたらページはクリア
-const pageName = (p) => p.title.replace(/（.*$/, '');
 const span = (a) => { const lo = Math.min(...a), hi = Math.max(...a); return lo === hi ? lo : `${lo}〜${hi}`; };
 
 /* ---------- 選ぶ ---------- */
@@ -65,26 +65,29 @@ const useEnter = (f) => { const r = useRef(f); r.current = f; useEffect(() => { 
 const jump = (id) => { const el = document.getElementById(id); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
 
 /* ---------- 内容の問い ---------- */
-function Content({ p, settings, last, hold, onDone }) {
-  const [qs] = useState(() => [...p.mc.map(makeChoice), ...p.open.slice(0, 1).map((o) => ({ open: true, ...o }))]);
+function Content({ p, passages, settings, setSettings, last, hold, onDone }) {
+  const [qs] = useState(() => [...p.mc.map(makeChoice), ...(p.open.length ? [{ open: true, ...pickOpen(p) }] : [])]);
+  const by = useMemo(() => new Map(passages.map((x) => [x.id, x])), [passages]);
   const [at, setAt] = useState(-1), [pick, setPick] = useState(null), [done, setDone] = useState(false), [ticks, setTicks] = useState({}), [ja, setJa] = useState(false);
   const [log, setLog] = useState([]), [wpm, setWpm] = useState(0);
   const from = useRef(Date.now()), panel = useRef(null), q = qs[at], end = done && at === qs.length - 1;
+  const hot = !done || !q ? [] : q.open ? Object.keys(ticks).filter((i) => ticks[i]).flatMap((i) => proofOf(q, i, p, by).filter((x) => x.here).flatMap((x) => x.sents.map((s) => s.i))) : q.from;
   const step = () => { setAt(at + 1); setPick(null); setDone(false); setJa(false); setTicks({}); from.current = Date.now(); setTimeout(() => panel.current && panel.current.scrollIntoView({ block: 'start', behavior: 'smooth' }), 30); };
   const go = () => { const sec = (Date.now() - from.current) / 1000, w = Math.round((p.words / sec) * 60); setWpm(w >= 40 && w <= 600 ? w : 0); setLog([{ sec, reading: true }]); step(); };
   const judge = (ok) => { const r = [...log, { ok, sec: (Date.now() - from.current) / 1000 }]; setLog(r); setDone(true); if (!q.open) { if (at === qs.length - 1) hold.current = { log: r, wpm }; setTimeout(() => jump('why'), 40); } return r; };
+  const reveal = () => { setDone(true); setTimeout(() => jump('points'), 40); };
   const next = (r = log) => (at === qs.length - 1 ? onDone({ log: r, wpm }) : step());
   useEnter((e) => {
     if (e.target.tagName === 'BUTTON' && e.key === 'Enter') return;
     if (q && !q.open && !done && /^[1-4]$/.test(e.key)) setPick(+e.key - 1);
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    if (at < 0) go(); else if (q.open && !done) setDone(true); else if (!q.open && !done) { if (pick != null) judge(q.options[pick].ok); } else if (!q.open) next();
+    if (at < 0) go(); else if (q.open && !done) reveal(); else if (!q.open && !done) { if (pick != null) judge(q.options[pick].ok); } else if (!q.open) next();
   });
   return (
     <>
       <div className="reader">
-        <div>{at < 0 && <Redline line={p.words * 0.3} />}<Text sents={p.sents} hot={done && q.from ? q.from : []} open={end} settings={settings} />{end && <p className="small">文に触れると、訳が出ます。</p>}</div>
+        <div>{at < 0 && <Redline line={p.words * 0.3} />}<Text sents={p.sents} hot={hot} open={end} settings={settings} />{end && <p className="small">文に触れると、訳が出ます。</p>}</div>
         {q && (
           <section className="panel" ref={panel}>
             {wpm > 0 && at === 0 && !done && <p className="small">{p.words}語を1分あたり{wpm}語で読みました。</p>}
@@ -93,7 +96,7 @@ function Content({ p, settings, last, hold, onDone }) {
             {q.open ? (
               <>
                 {ja ? <p className="ja">{q.j}</p> : <button className="plain" onClick={() => setJa(true)}>日本語で見る</button>}
-                {done && <><h2>要点</h2><ul className="ticks">{q.p.map((x, i) => <li key={i}><label><input type="checkbox" checked={!!ticks[i]} onChange={(e) => setTicks({ ...ticks, [i]: e.target.checked })} /><span>{x}</span></label></li>)}</ul><h2>答えの例</h2><p className="en" lang="en">{q.a}<Say text={q.a} settings={settings} /></p></>}
+                {done && <><Points q={q} p={p} by={by} ticks={ticks} onTick={(i, v) => setTicks({ ...ticks, [i]: v })} settings={settings} setSettings={setSettings} onSee={(i) => jump('s' + i)} /><h2>答えの例</h2><p className="en" lang="en">{q.a}<Say text={q.a} settings={settings} /></p></>}
               </>
             ) : (
               <ol className="options">{q.options.map((o, i) => <li key={i}><button aria-pressed={pick === i} disabled={done} className={done ? (o.ok ? 'ok' : pick === i ? 'ng' : '') : ''} onClick={() => setPick(i)}><b>{i + 1}</b><span className="en" lang="en">{o.t}</span></button></li>)}</ol>
@@ -104,7 +107,7 @@ function Content({ p, settings, last, hold, onDone }) {
       </div>
       <div className="dock">
         {at < 0 ? <button className="btn solid" onClick={go}>読み終えた（問いに進む）</button>
-          : !done ? <div className="two"><button className="btn" onClick={() => jump('s0')}>本文に戻る</button>{q.open ? <button className="btn solid" onClick={() => setDone(true)}>答えを見る</button> : <button className="btn solid" disabled={pick == null} onClick={() => judge(q.options[pick].ok)}>答える</button>}</div>
+          : !done ? <div className="two"><button className="btn" onClick={() => jump('s0')}>本文に戻る</button>{q.open ? <button className="btn solid" onClick={reveal}>答えを見る</button> : <button className="btn solid" disabled={pick == null} onClick={() => judge(q.options[pick].ok)}>答える</button>}</div>
             : q.open ? <div className="two"><button className="btn solid" onClick={() => next(judge(true))}>言えた</button><button className="btn" onClick={() => next(judge(false))}>言えなかった</button></div>
               : <button className="btn solid" onClick={() => next()}>{at < qs.length - 1 ? '次の問いへ' : last ? '結果を見る' : '次のページへ'}</button>}
       </div>
@@ -197,7 +200,7 @@ export default function Reader({ pages, passages, state, settings, setSettings, 
     <main className={'drill read ' + set.mode}>
       <header><button className="plain" onClick={quit}>終わる</button><span className="num">{no + 1} / {num(set.list.length)}ページ</span><SoundToggle settings={settings} setSettings={setSettings} /></header>
       <p className="src">{pageName(p)}　{p.words}語</p>
-      {set.mode === 'c' && <Content key={key} {...rest} />}
+      {set.mode === 'c' && <Content key={key} {...rest} passages={passages} setSettings={setSettings} />}
       {set.mode === 'b' && <Cloze key={key} {...rest} passages={passages} state={state} vol={set.vol} />}
     </main>
   );

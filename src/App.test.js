@@ -1,7 +1,7 @@
 // 訓練エンジンの確認（npm test）
 import { DRILL_PICKS, addLog, buildItems, buildTalks, cardDue, cardNew, cardWeak, cardsOf, createSession, dayOf, emptyState, formatFor, formatsOf, grade, gradeCard, isDue, isWeak, markup, mergeState, nextPace, parseHubFile, sameText, sumLog } from './engine';
 import { booksOf, buildPages, groupsOf, labelOf } from './range';
-import { VOLUMES, buildPassages, countOf, makeChoice, makeCloze } from './reading';
+import { VOLUMES, buildPassages, countOf, makeChoice, makeCloze, pickOpen, proofOf } from './reading';
 
 const entry = {
   id: 'x-p1', title: 'Book p.1（見出し）', date: '2026-12-27', series: 'Book 本文', page: 1,
@@ -163,4 +163,16 @@ test('穴は重要語句の苦手から選び、量を増やすと、ほかの�
 });
 test('四択は混ぜても正解が1つ', () => {
   const c = makeChoice(books[0].mc[0]); expect(c.options.filter((o) => o.ok).map((o) => o.t)).toEqual(['right']); expect(c.options).toHaveLength(4); expect(c.from).toEqual([2]);
+});
+test('要点の根拠は、同じページと別のページを分けて返す', () => {
+  const q = { ids: ['a', 'b'], p: ['ア', 'イ', 'ウ'], v: ['A', 'B', 'C'], b: [[['b', 1], ['a', 0, 2]], [], [['zz', 0], ['a', 99]]] }, by = new Map(books.map((p) => [p.id, p]));
+  const [there, here] = proofOf(q, 0, books[0], by);
+  expect(there).toMatchObject({ id: 'b', here: false }); expect(there.sents).toEqual([{ i: 1, ...books[1].sents[1] }]);
+  expect(here.here).toBe(true); expect(here.sents.map((s) => s.i)).toEqual([0, 2]);
+  expect(proofOf(q, 1, books[0], by)).toEqual([]); expect(proofOf(q, 2, books[0], by)).toEqual([{ id: 'a', here: true, name: expect.any(String), sents: [] }]); expect(proofOf({ p: ['ア'] }, 0, books[0], by)).toEqual([]);
+});
+test('自分の言葉で答える問いは、このページで読み終わるものを先に選ぶ', () => {
+  const p = { id: 'b', open: [{ id: 1, ids: ['a', 'b', 'c'] }, { id: 2, ids: ['a', 'b'] }] };
+  for (let k = 0; k < 20; k++) expect(pickOpen(p).id).toBe(2);
+  expect(pickOpen({ id: 'a', open: [{ id: 3, ids: ['a', 'c'] }] }).id).toBe(3);
 });

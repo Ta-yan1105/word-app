@@ -23,6 +23,16 @@ export function buildPassages(catalog = [], concepts) {
 export const countOf = (p, mode, vol) => { if (mode === 'c') return p.mc.length + Math.min(1, p.open.length); const n = blanksOf(p, vol); return n >= 3 ? n : 0; };
 export const readKey = (p, mode) => `r${hash(p.id)}:${mode}`;
 
+/* ---------- 自分の言葉で答える問い ---------- */
+/** このページで読み終わる問いを先に選ぶ（まだ読んでいないページを問わないように）。何問かあれば、毎回変える */
+export const pickOpen = (p) => { const last = p.open.filter((q) => q.ids[q.ids.length - 1] === p.id), a = last.length ? last : p.open; return a[Math.floor(Math.random() * a.length)]; };
+export const pageName = (p) => p.title.replace(/（.*$/, '');
+/** 要点 i の根拠を、ページごとの文にして返す。q.b は要点ごとの [ページの id, 文の番号…] の並び */
+export const proofOf = (q, i, p, by) => ((q.b && q.b[i]) || []).filter(([id]) => by.has(id)).map(([id, ...n]) => {
+  const x = by.get(id), name = pageName(x);
+  return { id, here: id === p.id, name: (x.book === p.book && name.startsWith(p.book) && name.slice(p.book.length).trim()) || name, sents: n.filter((k) => x.sents[k]).map((k) => ({ i: k, ...x.sents[k] })) };
+});
+
 /* ---------- 穴埋め ---------- */
 /** 穴の量：何語に1か所抜くか */
 export const VOLUMES = { 1: ['少なめ', 50], 2: ['ふつう', 25], 3: ['多め', 15], 4: ['最大', 8] };
