@@ -1,70 +1,34 @@
-# Getting Started with Create React App
+# REDLINE
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+英語学習ハブで読んだ洋書の語句と文を、使えるまで鍛える自分専用の訓練アプリ（React + Firebase）。
 
-## Available Scripts
+- **ハブ**（~/Desktop/英語学習ハブ）＝読んで理解する場所。**REDLINE**＝思い出して使う場所。
+- 教材はハブの `catalog.js` と `concepts.js` を、アプリの画面から読み込む。**本文はリポジトリにもサーバーにも置かない**（端末の IndexedDB だけ）。
+- 同期するのは進捗・記録・自分で足した語句だけ（Firestore の `users/{uid}` の `solo`）。旧版の `boxes` / `decks` には書き込まない。
 
-In the project directory, you can run:
+## 動かす
 
-### `npm start`
+```bash
+npm start        # 手元で見る
+npm test         # 出題・採点・復習間隔・同期の合流の確認
+npm run build    # 公開用に組み立てる
+```
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+## ファイル
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+| ファイル | 役割 |
+|---|---|
+| `src/engine.js` | 教材の読み取り・出題・採点・復習間隔・記録・合流（画面に依存しない） |
+| `src/App.js` | 全体の状態と「訓練」の入口 |
+| `src/Drill.js` | 訓練（穴埋め・英作・聞き取り・組み立て・自分の文） |
+| `src/Talk.js` / `src/Drive.js` | 話す（要約と問い）／耳だけ |
+| `src/Browse.js` / `src/Records.js` / `src/Settings.js` | 引く／記録／設定 |
+| `src/ui.js` / `src/speech.js` / `src/store.js` | 部品（レッドライン・赤ペン）／音声／保存と同期 |
+| `src/classic/` | 生徒向けの旧 REDLINE VOCABULARY。`#classic` で開く |
 
-### `npm test`
+## 出題の決まり
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
-
-### `npm run build`
-
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
-
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
-
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
-
-### `npm run eject`
-
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
-
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
-
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+- 語句は、正解するたびに 原文の穴埋め → 英作 → 聞き取り → 自分の文 と形が変わる。
+- 初回に自信ありで即答できたものは14日後、迷ったものは同じ回でもう一度、間違えたものは5問後と翌日。
+- 自信ありで間違えたものは、次の回でいちばん先に出る。
+- 正解の8割をレッドラインの内側で出せると制限時間が3%短くなり、5割を切ると4%長くなる。
