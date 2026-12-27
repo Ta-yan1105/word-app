@@ -184,11 +184,12 @@ export function markup(user, model) {
 export function grade(rec, { ok, sure, fast, sec, own }, now = Date.now()) {
   const day = dayOf(now), r = { n: 0, i: 0, e: 2.3, l: 0, ...rec };
   const first = !rec || (!rec.n && !rec.l), sameDay = rec && rec.t && dayOf(rec.t) === day;
-  const good = ok && sure && fast;
+  const good = ok && sure && fast, early = !first && r.d > day && r.i > 1;   // 予定日より前の自主練習で正解しても、次の予定は動かさない
   if (!ok) {
     r.l++; r.i = 1; r.e = Math.max(1.3, r.e - 0.2);
     if (sure) r.w = 1;
   } else {
+    if (early) { r.n++; if (sure) delete r.w; r.t = now; r.r = Math.round(sec * 10) / 10; if (own) r.o = own; delete r.s; return r; }
     if (first) r.i = good ? 14 : 1;                                  // 迷わず即答できた語句は、もう身についている
     else if (sameDay && r.i <= 1) r.i = good && !rec.l ? 3 : 1;        // その日のうちの出し直し
     else r.i = good ? Math.max(4, Math.round(r.i * r.e)) : Math.max(2, Math.round(r.i * 1.3));
@@ -236,17 +237,21 @@ export function gradeCard(rec, g, { redo = false } = {}, now = Date.now()) {
 }
 
 /* ---------- 1回の訓練 ---------- */
-export function createSession({ items, prog, only = null, weak = false, muted = () => false }) {
+/** 総合訓練で選べる形と、出す問題のしぼり方（見出しは PICKS と共通） */
+export const DRILL_FORMS = { mix: 'すべての形', compose: '英作だけ', listen: '聞き取りだけ' };
+export const DRILL_PICKS = { due: (r) => isDue(r) || isFresh(r), weak: isWeak, fresh: isFresh, all: (r) => !(r && r.x) };
+
+export function createSession({ items, prog, only = null, pick: kind = 'due', muted = () => false }) {
   const day = dayOf(), can = (it) => formatFor(it, prog[it.k], only, muted());
   const pool = items.filter((it) => can(it) && !(prog[it.k] && prog[it.k].x));
   const urgency = (r) => (r.s ? 50 : 0) + (r.w ? 20 : 0) + (day - r.d) / Math.max(1, r.i) + Math.random() * 0.5;
-  const due = pool.filter((it) => (weak ? isWeak(prog[it.k]) : isDue(prog[it.k], day)))
+  const due = pool.filter((it) => (kind === 'weak' ? isWeak(prog[it.k]) : kind !== 'fresh' && isDue(prog[it.k], day)))
     .map((it) => [urgency(prog[it.k]), it]).sort((a, b) => b[0] - a[0]).map((x) => x[1]);
   const dates = [...new Set(pool.map((it) => it.src.date))].sort().slice(-14);
-  const fresh = weak ? [] : shuffle(pool.filter((it) => isFresh(prog[it.k])));
+  const fresh = kind === 'weak' ? [] : shuffle(pool.filter((it) => isFresh(prog[it.k])));
   const recent = fresh.filter((it) => dates.includes(it.src.date) || it.mine), rest = fresh.filter((it) => !recent.includes(it));
   const back = [], tries = {}; let no = 0, lastF = [], lastSrc = '';
-  const ahead = weak || only ? shuffle(pool.filter((it) => prog[it.k] && !isDue(prog[it.k], day) && !isFresh(prog[it.k]))) : [];
+  const ahead = kind === 'all' ? shuffle(pool.filter((it) => prog[it.k] && !isDue(prog[it.k], day) && !isFresh(prog[it.k]))) : [];
 
   const pick = (list, depth, wantSentence) => {                      // 形と出典が続かないように、先頭付近から選ぶ
     let best = -1, score = -9;
@@ -272,7 +277,7 @@ export function createSession({ items, prog, only = null, weak = false, muted = 
     return it && (it.it ? it : { it });
   };
   return {
-    remaining: () => due.length + recent.length + rest.length + back.length,
+    remaining: () => due.length + recent.length + rest.length + back.length + ahead.length,
     next() {
       const x = take();
       if (!x) return null;

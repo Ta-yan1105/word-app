@@ -1,7 +1,7 @@
 // 訓練エンジンの確認（npm test）
-import { addLog, buildItems, buildTalks, cardDue, cardNew, cardWeak, cardsOf, createSession, dayOf, emptyState, formatFor, formatsOf, grade, gradeCard, isDue, isWeak, markup, mergeState, nextPace, parseHubFile, sameText, sumLog } from './engine';
+import { DRILL_PICKS, addLog, buildItems, buildTalks, cardDue, cardNew, cardWeak, cardsOf, createSession, dayOf, emptyState, formatFor, formatsOf, grade, gradeCard, isDue, isWeak, markup, mergeState, nextPace, parseHubFile, sameText, sumLog } from './engine';
 import { booksOf, buildPages, groupsOf, labelOf } from './range';
-import { buildPassages, countOf, makeChoice, makeCloze, makeInsert } from './reading';
+import { VOLUMES, buildPassages, countOf, makeChoice, makeCloze } from './reading';
 
 const entry = {
   id: 'x-p1', title: 'Book p.1（見出し）', date: '2026-12-27', series: 'Book 本文', page: 1,
@@ -47,7 +47,7 @@ test('復習間隔：即答は大きく、迷いは小さく、間違いは翌�
   const miss = grade(undefined, { ok: false, sure: true, fast: true, sec: 3 });
   expect(quick.i).toBe(14); expect(slow.i).toBe(1);
   expect(miss).toMatchObject({ i: 1, d: day + 1, w: 1, l: 1, n: 0 }); expect(isWeak(miss)).toBe(true);
-  const later = grade({ ...quick, t: Date.now() - 14 * 86400000 }, { ok: true, sure: true, fast: true, sec: 3 });
+  const later = grade({ ...quick, d: day, t: Date.now() - 14 * 86400000 }, { ok: true, sure: true, fast: true, sec: 3 });
   expect(later.i).toBeGreaterThan(28); expect(isWeak(grade(miss, { ok: true, sure: true, fast: true, sec: 3 }))).toBe(false);
 });
 test('間違えた問題は5問後に戻り、出さないと決めたものは出ない', () => {
@@ -57,6 +57,19 @@ test('間違えた問題は5問後に戻り、出さないと決めたものは�
   const seen = []; for (let i = 0; i < 6; i++) seen.push(s.next().it.k);
   expect(seen.indexOf(first.it.k)).toBe(5);
   for (let q = s.next(); q; q = s.next()) expect(q.it.k).not.toBe(many[1].k);
+});
+test('予定日より前に解いて正解しても、次の予定は延びない', () => {
+  const rec = { n: 2, i: 14, e: 2.3, d: day + 9, l: 0, t: Date.now() - 5 * 86400000 };
+  expect(grade(rec, { ok: true, sure: true, fast: true, sec: 3 })).toMatchObject({ i: 14, d: day + 9, n: 3 });
+  expect(grade(rec, { ok: false, sure: false, fast: false, sec: 9 })).toMatchObject({ i: 1, d: day + 1, l: 1 });
+});
+test('総合訓練は、選んだ種類の問題だけを出し切って終わる', () => {
+  const many = buildItems(Array.from({ length: 6 }, (_, i) => ({ ...entry, id: 'x' + i }))), prog = {}, rec = (o) => ({ n: 1, i: 3, e: 2.3, l: 0, t: 1, ...o });
+  prog[many[0].k] = rec({ d: day - 1 }); prog[many[1].k] = rec({ d: day + 5 }); prog[many[2].k] = rec({ d: day + 5, w: 1 }); prog[many[3].k] = rec({ d: day + 5, x: 1 });
+  const all = (pick) => { const s = createSession({ items: many, prog, pick }), got = []; for (let q = s.next(); q; q = s.next()) got.push(q.it.k); expect(s.remaining()).toBe(0); return got.sort(); };
+  const n = (k) => many.filter((it) => formatsOf(it).length && DRILL_PICKS[k](prog[it.k])).map((it) => it.k).sort();
+  ['due', 'weak', 'fresh', 'all'].forEach((k) => expect(all(k)).toEqual(n(k)));
+  expect(all('weak')).toEqual([many[2].k]); expect(all('due')).toContain(many[0].k); expect(all('due')).not.toContain(many[1].k); expect(all('all')).toContain(many[1].k); expect(all('all')).not.toContain(many[3].k);
 });
 test('期限が来たものを先に出す', () => {
   const prog = { [phrase.k]: { n: 1, i: 3, e: 2.3, d: day - 1, l: 0, t: 1 } };
@@ -128,22 +141,25 @@ const story = (id, n = 8) => {
 const books = buildPassages([story('a'), story('b'), { ...story('c'), kind: 'material' }, { ...story('d'), series: 'Book まとめ' }], { sum: {}, q: [{ ids: ['a'], q: 'Q' }], mc: { a: [{ q: 'Why?', o: ['right', 'w1', 'w2', 'w3'], s: [2], w: '理由' }] } });
 test('読解の本文は、続きもののページだけから作る', () => {
   expect(books.map((p) => p.id)).toEqual(['a', 'b']);
-  expect(['c', 'b', 'i'].map((m) => countOf(books[0], m))).toEqual([2, 3, 1]); expect(countOf(books[1], 'c')).toBe(0);
+  expect(countOf(books[0], 'c')).toBe(2); expect(countOf(books[0], 'b', 1)).toBe(3); expect(countOf(books[0], 'b', 4)).toBeGreaterThan(countOf(books[0], 'b', 2)); expect(countOf(books[1], 'c')).toBe(0);
 });
-test('穴埋めは、答えがすべて語群にあり、本文にある語をまぎれさせない', () => {
-  for (let k = 0; k < 30; k++) {
-    const { blanks, bank } = makeCloze(books[0], books, {});
-    expect(new Set(blanks.map((b) => b.s)).size).toBe(blanks.length);
-    blanks.forEach((b) => { expect(bank).toContain(b.ans); expect(books[0].sents[b.s].en.slice(b.a, b.b)).toBe(b.ans); });
-    bank.filter((w) => !blanks.some((b) => b.ans === w)).forEach((w) => expect(books[0].sents.map((s) => s.en).join(' ')).not.toContain(w));
-  }
-  const weak = books[0].spans[5]; expect(makeCloze(books[0], books, { [weak.key + ':j']: { w: 1, l: 1 } }).blanks.map((b) => b.key)).toContain(weak.key);
+test('穴埋めは、語群に答えがそろい、穴が重ならず、本文にある語をまぎれさせない', () => {
+  const text = books[0].sents.map((s) => s.en).join(' ').toLowerCase();
+  Object.keys(VOLUMES).forEach((vol) => { for (let k = 0; k < 15; k++) {
+    const { blanks, groups } = makeCloze(books[0], books, {}, +vol);
+    blanks.forEach((b, i) => { expect(books[0].sents[b.s].en.slice(b.a, b.b)).toBe(b.ans); const n = blanks[i + 1]; if (n && n.s === b.s) expect(n.a).toBeGreaterThan(b.b); });
+    expect(groups[0].from).toBe(0); expect(groups[groups.length - 1].to).toBe(blanks.length);
+    groups.forEach((g, i) => {
+      const need = blanks.slice(g.from, g.to).map((b) => b.word); if (i) expect(g.from).toBe(groups[i - 1].to);
+      expect(need.length).toBeLessThanOrEqual(6); need.forEach((w) => expect(g.bank).toContain(w)); expect(new Set(g.bank).size).toBe(g.bank.length);
+      g.bank.filter((w) => /^item/.test(w) && !need.includes(w)).forEach((w) => expect(text).not.toContain(w));
+    });
+  } });
 });
-test('抜けた文は、選んだ場所に戻すと元の本文になる', () => {
-  for (let k = 0; k < 30; k++) {
-    const m = makeInsert(books[0]), back = [...m.rest]; back.splice(m.at, 0, m.sent);
-    expect(back).toEqual(books[0].sents); expect(m.gaps).toHaveLength(4); expect(m.gaps).toContain(m.at); expect(new Set(m.gaps).size).toBe(4);
-  }
+test('穴は重要語句の苦手から選び、量を増やすと、ほかの語も抜く', () => {
+  const weak = books[0].spans[5], few = makeCloze(books[0], books, { [weak.key + ':j']: { w: 1, l: 1 } }, 1).blanks, many = makeCloze(books[0], books, {}, 4).blanks;
+  expect(few.map((b) => b.key)).toContain(weak.key); expect(few.every((b) => b.key)).toBe(true);
+  expect(many.length).toBeGreaterThan(few.length); expect(many.some((b) => !b.key)).toBe(true);
 });
 test('四択は混ぜても正解が1つ', () => {
   const c = makeChoice(books[0].mc[0]); expect(c.options.filter((o) => o.ok).map((o) => o.t)).toEqual(['right']); expect(c.options).toHaveLength(4); expect(c.from).toEqual([2]);

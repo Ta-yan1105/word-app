@@ -1,7 +1,7 @@
 // REDLINE：英語学習ハブで読んだものを、使えるまで鍛える自分専用の訓練アプリ
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './App.css';
-import { addLog, bookOf, buildItems, buildTalks, dayOf, dayParts, formatsOf, isDue, isWeak, mergeState, nextPace, parseHubFile, sumLog } from './engine';
+import { addLog, bookOf, buildItems, buildTalks, dayOf, dayParts, formatsOf, isDue, mergeState, nextPace, parseHubFile, sumLog } from './engine';
 import { deviceId, getLocal, loadSettings, loadState, oldDecks, saveSettings, setLocal, signIn, signOut, sync, watchUser, writeStudyLog } from './store';
 import { setSound } from './speech';
 import { mins, SoundToggle } from './ui';
@@ -9,7 +9,7 @@ import { buildPages, labelOf } from './range';
 import { buildPassages } from './reading';
 import Cards from './Cards';
 import Reader from './Reader';
-import Drill from './Drill';
+import Training from './Training';
 import Talk from './Talk';
 import Drive from './Drive';
 import Browse from './Browse';
@@ -99,7 +99,6 @@ export default function App() {
     syncNow();
   };
   const close = () => { setRun(null); window.scrollTo(0, 0); };
-  const drill = (minutes, more = {}) => setRun({ kind: 'drill', minutes, id: Date.now(), ...more });
 
   if (run) {
     const common = { state, settings, setSettings, onAnswer, onEnd, onClose: close };
@@ -107,7 +106,7 @@ export default function App() {
     if (run.kind === 'read') return <Reader pages={pages} passages={passages} {...common} onPage={onPage} />;
     if (run.kind === 'talk') return <Talk talks={activeTalks} {...common} />;
     if (run.kind === 'drive') return <Drive items={active} {...common} onHeard={(sec) => update((s) => ({ ...s, log: addLog(s.log, dev.current, { sec, judged: false }) }))} />;
-    return <Drill key={run.id} items={active} opts={run} {...common} onAgain={() => drill(5, { only: run.only, weak: run.weak })} />;
+    return <Training pages={pages} items={active} {...common} />;
   }
 
   const onExport = () => {
@@ -120,7 +119,7 @@ export default function App() {
 
   return (
     <>
-      {tab === 'home' && <Home {...{ pages, items: active, talks: activeTalks, state, settings, setSettings, material, onFiles, message, drill, setRun }} />}
+      {tab === 'home' && <Home {...{ pages, items: active, talks: activeTalks, state, settings, setSettings, material, onFiles, message, setRun }} />}
       {tab === 'browse' && <Browse items={items} state={state} settings={settings} setRec={setRec} setMine={(m) => update((s) => ({ ...s, my: [...s.my.filter((x) => x.k !== m.k), m] }))} />}
       {tab === 'records' && <Records items={items} state={state} />}
       {tab === 'settings' && <Settings {...{ material, books, settings, setSettings, onFiles, message, user, syncInfo, onSync: syncNow, onExport, onImport, deckCount: decks.length }}
@@ -130,13 +129,11 @@ export default function App() {
   );
 }
 
-function Home({ pages, items, talks, state, settings, setSettings, material, onFiles, message, drill, setRun }) {
+function Home({ pages, items, talks, state, settings, setSettings, material, onFiles, message, setRun }) {
   const day = dayOf(), p = dayParts(day), { prog, log } = state;
-  const usable = items.filter((it) => formatsOf(it).length);
-  const due = usable.filter((it) => isDue(prog[it.k])).length, weak = usable.filter((it) => isWeak(prog[it.k])).length;
+  const due = items.filter((it) => formatsOf(it).length && isDue(prog[it.k])).length;
   const today = sumLog(log, day, day);
-  const last = settings.card.ids.length ? labelOf(pages.filter((x) => settings.card.ids.includes(x.id)), pages) : settings.card.book || '';
-  const start = (m) => { setSettings({ minutes: m }); drill(m); };
+  const last = (sel, more = '') => { const name = sel.ids.length ? labelOf(pages.filter((x) => sel.ids.includes(x.id)), pages) : sel.book || '', t = [name && `前回：${name}`, more].filter(Boolean).join('　'); return t && <small>{t}</small>; };
   return (
     <main className="home">
       <div className="brush" role="img" aria-label="限界突破" />
@@ -145,15 +142,10 @@ function Home({ pages, items, talks, state, settings, setSettings, material, onF
         <SoundToggle settings={settings} setSettings={setSettings} label />
         {!material && !items.length ? <><h1>まず教材を読み込む</h1><LoadMaterial material={material} onFiles={onFiles} message={message} first /></> : (
           <>
-            <button className="quiz" onClick={() => setRun({ kind: 'cards' })}><b>一問一答</b><span>ページを選んで、本文の文で覚える</span>{last && <small>前回：{last}</small>}</button>
-            {material && <button className="quiz alt" onClick={() => setRun({ kind: 'read' })}><b>読解</b><span>本文を読んで、内容の問いと穴埋めに答える</span></button>}
-            <h1>総合訓練</h1>
-            <p className="lead">{due ? `復習が${due}問あります。` : ''}選んだ時間だけ、形を変えて出ます。</p>
-            <div className="start" role="group" aria-label="時間を選んで始める">{[5, 10, 20].map((m) => <button key={m} onClick={() => start(m)}><b>{m}</b>分</button>)}</div>
+            <button className="quiz" onClick={() => setRun({ kind: 'cards' })}><b>一問一答</b><span>本文の文で、語句を1つずつ覚える</span>{last(settings.card)}</button>
+            {material && <button className="quiz alt" onClick={() => setRun({ kind: 'read' })}><b>読解</b><span>本文を読んで、内容の問いと穴埋めに答える</span>{last(settings.read)}</button>}
+            <button className="quiz alt" onClick={() => setRun({ kind: 'drill' })}><b>総合訓練</b><span>空所・英作・組み立てを混ぜて、時間を決めて解く</span>{last(settings.drill, due ? `復習が${due}問` : '')}</button>
             <ul className="menu">
-              {weak > 0 && <li><button onClick={() => drill(settings.minutes, { weak: true })}>苦手だけ<span>{weak}問</span></button></li>}
-              <li><button onClick={() => drill(settings.minutes, { only: 'compose' })}>英作だけ<span>日本語を英語にする</span></button></li>
-              {!settings.mute && <li><button onClick={() => drill(settings.minutes, { only: 'listen' })}>聞き取りだけ<span>聞いて再現する</span></button></li>}
               {talks.length > 0 && <li><button onClick={() => setRun({ kind: 'talk' })}>話す<span>要約と問い {talks.length}問</span></button></li>}
               {!settings.mute && <li><button onClick={() => setRun({ kind: 'drive' })}>耳だけ<span>画面を見ずに練習する</span></button></li>}
             </ul>

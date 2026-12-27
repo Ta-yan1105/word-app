@@ -46,11 +46,11 @@ const JUDGE = { compose: '伝わる英文になりましたか。', rebuild: '�
 /** 答え合わせで読み上げる英文 */
 const aloud = ({ it, fmt }) => (fmt === 'own' ? '' : fmt === 'cloze' && it.ctx.en.length < 120 ? it.ctx.en : answerOf(it, fmt));
 
-export default function Drill({ items, state, settings, setSettings, opts, onAnswer, onEnd, onClose, onAgain }) {
+export default function Drill({ items, state, settings, setSettings, opts, onAnswer, onEnd, onClose, onSetup, onAgain }) {
   const [prog] = useState(() => ({ ...state.prog }));
   const [startPace] = useState(state.pace);
   const quiet = useRef(settings.mute); quiet.current = settings.mute;
-  const [session] = useState(() => createSession({ items, prog, only: opts.only, weak: opts.weak, muted: () => quiet.current }));
+  const [session] = useState(() => createSession({ items, prog, only: opts.only, pick: opts.pick, muted: () => quiet.current }));
   const [q, setQ] = useState(() => session.next());
   const [phase, setPhase] = useState('ask');                 // ask 出題中 → judge 自分で判定 / done 採点ずみ
   const [res, setRes] = useState(null);
@@ -114,13 +114,13 @@ export default function Drill({ items, state, settings, setSettings, opts, onAns
     if (nx && typing && box.current) box.current.focus();      // 押した流れの中で合わせないと iPhone ではキーボードが出ない
     if (!nx) onEnd(t);
   };
-  const quit = () => { const t = phase === 'done' ? commit(res) : tally; if (t.c) { setQ(null); onEnd(t); } else onClose(); };
+  const quit = () => { const t = phase === 'done' ? commit(res) : tally; if (t.c) { setQ(null); onEnd(t); } else onSetup(); };
   const hide = () => {                                        // 記録はつけずに、この先出さない
     const rec = { ...(prog[q.it.k] || {}), x: 1, t: Date.now() };
     prog[q.it.k] = rec; onAnswer(q, rec, null); hush();
     const nx = session.next();
     setPhase('ask'); setRes(null); setText(''); setHint(false); setPlays(0); setQ(nx);
-    if (!nx) { if (tally.c) onEnd(tally); else onClose(); }
+    if (!nx) { if (tally.c) onEnd(tally); else onSetup(); }
   };
 
   const toggleMic = () => {
@@ -145,8 +145,8 @@ export default function Drill({ items, state, settings, setSettings, opts, onAns
   };
   useEffect(() => { const f = (e) => keys.current(e); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, []);
 
-  if (!q) return tally.c ? <Result tally={tally} before={startPace} prog={prog} onClose={onClose} onAgain={onAgain} /> : (
-    <main className="page"><h1>今日出せる問題がありません</h1><p className="lead">{opts.weak ? '苦手になっている語句は、いまはありません。' : '設定で、教材の本を1冊以上選んでください。'}</p><button className="btn" onClick={onClose}>戻る</button></main>
+  if (!q) return tally.c ? <Result tally={tally} before={startPace} prog={prog} rest={session.remaining()} onClose={onClose} onSetup={onSetup} onAgain={onAgain} /> : (
+    <main className="page"><h1>出せる問題がありません</h1><p className="lead">選んだ範囲の問題は、出し終えています。</p><button className="btn" onClick={onSetup}>範囲を選び直す</button></main>
   );
 
   const ask = phase === 'ask', { it, fmt } = q;
@@ -225,13 +225,14 @@ const Verdict = ({ phase, res, line }) => {
 };
 
 /* ---------- 1回分の結果 ---------- */
-function Result({ tally, before, prog, onClose, onAgain }) {
+function Result({ tally, before, prog, rest, onClose, onSetup, onAgain }) {
   const after = nextPace(before, tally.k, tally.fk);
   const inLine = tally.k ? Math.round((tally.fk / tally.k) * 100) : 0;
   return (
     <main className="page result">
       <h1>{tally.c}問中 {tally.k}問 正解</h1>
       <p className="lead">
+        {!rest && '選んだ範囲の問題は、すべて出し終えました。'}
         {tally.k ? `正解のうち${inLine}%がレッドラインの内側でした。` : '間違えたものは明日もう一度出ます。'}
         {after < before && '次から制限時間を3%短くします。'}
         {after > before && '次から制限時間を4%長くします。'}
@@ -246,7 +247,11 @@ function Result({ tally, before, prog, onClose, onAgain }) {
           </ul>
         </>
       )}
-      <div className="two"><button className="btn solid" onClick={onAgain}>もう5分</button><button className="btn" onClick={onClose}>終わる</button></div>
+      <div className="stack">
+        {rest > 0 && <button className="btn solid" onClick={onAgain}>同じ範囲でもう5分</button>}
+        <button className={'btn' + (rest > 0 ? '' : ' solid')} onClick={onSetup}>範囲を選び直す</button>
+        <button className="btn" onClick={onClose}>終わる</button>
+      </div>
     </main>
   );
 }
