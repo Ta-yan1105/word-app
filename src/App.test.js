@@ -3,7 +3,9 @@ import { DRILL_PICKS, addLog, buildItems, buildTalks, cardDue, cardNew, cardWeak
 import { booksOf, buildPages, groupsOf, labelOf } from './range';
 import { linkSettings, parseLink } from './link';
 import { buildHears, gradeOf, holesOf, namesIn, scoreOf } from './hearing';
-import { clipFor, clipsOf, parseTiming, setNarration, tracksOf, unitsOf, voicedPages } from './narration';
+import { clipFor, clipsOf, parseTiming, runsOf, setNarration, tracksOf, unitsOf, voicedPages } from './narration';
+import { filesOf, importShelf, standalone } from './papers';
+import * as store from './store';
 import { VOLUMES, buildPassages, countOf, makeChoice, makeCloze, pickOpen, proofOf } from './reading';
 
 const entry = {
@@ -233,4 +235,25 @@ test('朗読のある語句は、総合訓練の聞き取りで、本文の文�
   const it = { ...buildItems([spoken]).find((x) => x.type === 'phrase'), voiced: true };
   expect(formatsOf(it)).toContain('listen'); expect(answerOf(it, 'listen')).toBe('grant'); expect(heardOf(it)).toBe(spoken.cards[0].en); expect(lineFor(it, 'listen', 'type')).toBeGreaterThan(4);
   expect(formatsOf({ ...it, voiced: undefined })).not.toContain('listen');
+});
+
+/* 書庫 */
+test('書庫のファイルは、教材に載っている分析ページだけを選び、読みきれないものは入れない', async () => {
+  const file = (name, html, dir = 'analyses/') => ({ name, size: html.length, webkitRelativePath: dir + name, text: async () => html }), ok = '<html>1</html>\n';
+  const cat = [{ id: 'a', file: 'analyses/が1.html' }, { id: 'b', file: 'analyses/b.html' }, { id: 'c' }], kv = new Map();
+  jest.spyOn(store, 'setLocal').mockImplementation(async (k, v) => { kv.set(k, v); }); jest.spyOn(store, 'delLocal').mockImplementation(async (k) => { kv.delete(k); });
+  expect([...filesOf(cat)]).toEqual([['a', 'が1.html'], ['b', 'b.html']]);
+  kv.set('page:old.html', 'x');
+  const r = await importShelf([file('が1.html'.normalize('NFD'), ok), file('b.html', '<html>途中'), file('index.html', ok), file('が1.html', '<html>別</html>', 'Claude outputs/')], cat, { sizes: { 'old.html': 1 } });
+  expect(r).toMatchObject({ count: 1, broken: ['b.html'] }); expect(Object.keys(r.shelf.sizes)).toEqual(['が1.html']); expect(kv.get('page:が1.html')).toBe(ok); expect(kv.has('page:old.html')).toBe(false);
+  await expect(importShelf([file('index.html', ok)], cat, null)).rejects.toThrow('analyses'); await expect(importShelf([file('b.html', '<html>')], cat, null)).rejects.toThrow('iCloud');
+  jest.restoreAllMocks();
+});
+test('分析ページは、ハブのほかのファイルを読む行を外して開く', () => {
+  const own = '<script>const A = 1;</script>';
+  expect(standalone(`<body>${own}\n<script src="../audio/timing.js"></script>\n<script src="../practice.js" data-page="x" data-kind="page"></script>\n</body>`)).toBe(`<body>${own}\n</body>`);
+});
+test('続けて流すとき、各文の始まりがわかる', () => {
+  const c = (t, from, to) => ({ t, from, to });
+  expect(runsOf([c(1, 2, 6), c(1, 6.5, 9), c(1, 20, 22), c(2, 0.5, 2.5)])).toEqual({ runs: [c(1, 2, 9), c(1, 20, 22), c(2, 0.5, 2.5)], starts: [0, 4.5, 7, 9] });
 });

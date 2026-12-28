@@ -13,7 +13,7 @@ const status = (r) => {
 const FILTERS = [['all', 'すべて'], ['weak', '苦手'], ['own', '自分の文'], ['mine', '自分で追加'], ['hidden', '出さない']];
 const EMPTY = { en: '', ja: '', exEn: '', exJa: '' };
 
-export default function Browse({ items, state, settings, setRec, setMine }) {
+export default function Browse({ items, state, settings, setRec, setMine, onPaper }) {
   const [text, setText] = useState(''), [filter, setFilter] = useState('all'), [open, setOpen] = useState('');
   const [form, setForm] = useState(null);
   const key = useDeferredValue(text.trim().toLowerCase());
@@ -58,6 +58,7 @@ export default function Browse({ items, state, settings, setRec, setMine }) {
                 <div className="detail">
                   <Reveal it={it} rec={r} settings={settings} omit="head" />
                   <div className="minor">
+                    {onPaper(it.src.id) && <button className="plain" onClick={onPaper(it.src.id)}>分析を開く</button>}
                     {!(r && r.x) && !(r && r.s) && <button className="plain" onClick={() => setRec(it.k, { ...(r || {}), s: 1, t: Date.now() })}>今日の訓練に入れる</button>}
                     {r && r.s && <span className="small">今日の訓練に入っています</span>}
                     <button className="plain" onClick={() => { const { x, ...rest } = r || {}; setRec(it.k, x ? { ...rest, t: Date.now() } : { ...rest, x: 1, t: Date.now() }); }}>{r && r.x ? 'また出す' : 'もう出さない'}</button>

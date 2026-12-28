@@ -2,6 +2,8 @@
 import { useRef, useState } from 'react';
 import { englishVoices, speak } from './speech';
 import LoadNarration, { mb } from './LoadNarration';
+import LoadShelf, { sizeOf } from './LoadShelf';
+import { filesOf } from './papers';
 import { SPEEDS } from './Listen';
 
 const time = (ms) => { if (!ms) return ''; const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -43,7 +45,7 @@ function Sound({ settings, setSettings }) {
   );
 }
 
-export default function Settings({ material, books, settings, setSettings, onFiles, message, user, syncInfo, onSignIn, onSignOut, onSync, onExport, onImport, deckCount, narration, onNarration, onDropNarration }) {
+export default function Settings({ material, books, settings, setSettings, onFiles, message, user, syncInfo, onSignIn, onSignOut, onSync, onExport, onImport, deckCount, narration, onNarration, onDropNarration, shelf, onShelf, onDropShelf }) {
   const restore = useRef(null);
   const toggle = (b) => setSettings({ off: settings.off.includes(b) ? settings.off.filter((x) => x !== b) : [...settings.off, b] });
   return (
@@ -56,6 +58,12 @@ export default function Settings({ material, books, settings, setSettings, onFil
         {books.length > 0 && <fieldset className="books"><legend>訓練に出す本</legend>{books.map(([b, n]) => <label key={b}><input type="checkbox" checked={!settings.off.includes(b)} onChange={() => toggle(b)} /><span>{b}</span><small>{n}</small></label>)}</fieldset>}
         {deckCount > 0 && <label className="check"><input type="checkbox" checked={settings.decks} onChange={(e) => setSettings({ decks: e.target.checked })} />旧版で作った束（{deckCount}束）も教材に加える</label>}
       </section>
+      {material && <section>
+        <h2>書庫</h2>
+        {shelf && <p>{Object.keys(shelf.sizes).length}ページの分析（{sizeOf(shelf)}）を読み込みずみ（{time(shelf.at)}）。ハブに分析を足したら、教材を読み込み直したあとに、こちらも読み込み直してください。</p>}
+        <LoadShelf catalog={material.catalog} shelf={shelf} onLoaded={onShelf} lack={shelf ? [...filesOf(material.catalog).values()].filter((n) => !(n in shelf.sizes)).length : 0} />
+        {shelf && <div className="minor"><button className="plain" onClick={() => { if (window.confirm('分析ページをこの端末から消しますか。ハブのファイルと記録は残ります。')) onDropShelf(); }}>分析ページをこの端末から消す</button></div>}
+      </section>}
       <section>
         <h2>朗読</h2>
         {narration && <><p>『{narration.timing.book}』の{narration.have.length}トラック（{mb(narration.size)}）を読み込みずみ。この本の文は、どの問題でも人の朗読で流れます。</p>

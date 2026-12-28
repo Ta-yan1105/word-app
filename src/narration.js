@@ -73,10 +73,19 @@ const urlOf = async (n) => {
 export const warm = (n) => { if (meta) urlOf(n).catch(() => {}); };
 export const stopClip = () => { turn++; if (audio && !audio.paused) audio.pause(); if (release) { const f = release; release = null; f(false); } };
 
-/** 続いている文をまとめて1本にし、順に流す。最後まで流れたら true、途中で止められたら false */
+/** 続いている文をまとめて、流す区間（runs）にする。starts は、流し始めから数えた各文の始まりの秒 */
+export function runsOf(list) {
+  const runs = [], starts = []; let past = 0;
+  list.forEach((c) => {
+    const r = runs[runs.length - 1];
+    if (r && r.t === c.t && c.from >= r.to - 0.1 && c.from - r.to < 3) { starts.push(past + c.from - r.from); r.to = c.to; }
+    else { if (r) past += r.to - r.from; starts.push(past); runs.push({ t: c.t, from: c.from, to: c.to }); }
+  });
+  return { runs, starts };
+}
+/** 区間を順に流す。最後まで流れたら true、途中で止められたら false */
 export async function playClips(list, onTime) {
-  stopClip(); const id = turn, runs = [];
-  list.forEach((c) => { const r = runs[runs.length - 1]; if (r && r.t === c.t && c.from >= r.to - 0.1 && c.from - r.to < 3) r.to = c.to; else runs.push({ t: c.t, from: c.from, to: c.to }); });
+  stopClip(); const id = turn, { runs } = runsOf(list);
   const len = (a) => a.reduce((n, r) => n + r.to - r.from, 0);
   for (let i = 0; i < runs.length; i++) {
     const past = len(runs.slice(0, i)), tell = (x) => onTime && onTime(past + x, len(runs));

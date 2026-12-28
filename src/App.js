@@ -9,24 +9,29 @@ import { buildPages, labelOf } from './range';
 import { buildPassages } from './reading';
 import { linkSettings, parseLink } from './link';
 import { buildHears } from './hearing';
-import { clipFor, removeNarration, setNarration, voicedPages } from './narration';
+import { clipFor, clipsOf, removeNarration, setNarration, voicedPages } from './narration';
+import { filesOf, removeShelf } from './papers';
 import Cards from './Cards';
 import Reader from './Reader';
 import Training from './Training';
 import Talk from './Talk';
 import Drive from './Drive';
 import Listen from './Listen';
+import Shelf, { Page } from './Shelf';
 import Browse from './Browse';
 import Records from './Records';
 import Settings, { LoadMaterial } from './Settings';
 
-const TABS = [['home', '訓練'], ['browse', '引く'], ['records', '記録'], ['settings', '設定']];
+const TABS = [['home', '訓練'], ['shelf', '書庫'], ['browse', '引く'], ['records', '記録'], ['settings', '設定']];
 
 export default function App() {
   const [ready, setReady] = useState(false);
   const [material, setMaterial] = useState(null);             // { catalog, concepts, at }
   const [state, setState] = useState(null);                   // 進捗・記録・自分で足した語句
   const [narration, setNarr] = useState(null);                // 朗読（{ timing, have, size, at }）。音声そのものは IndexedDB にある
+  const [shelf, setShelf] = useState(null);                   // 書庫（{ sizes, at }）。分析ページそのものは IndexedDB にある
+  const [paper, setPaper] = useState('');                     // 書庫で開いているページの id。問題を解いたあと、ここに戻る
+  const spot = useRef(null);                                  // そのページの、読んでいた位置
   const [settings, setSet] = useState(loadSettings);
   const [decks, setDecks] = useState([]);
   const [user, setUser] = useState(null);
@@ -59,8 +64,8 @@ export default function App() {
   useEffect(() => {
     let off = () => {};
     (async () => {
-      const [m, s, d, a] = await Promise.all([getLocal('material'), loadState(), getLocal('decks'), getLocal('audio')]);
-      now.current = s; setState(s); setMaterial(m || null); setNarr(a || null); setDecks(d || oldDecks()); setReady(true);
+      const [m, s, d, a, h] = await Promise.all([getLocal('material'), loadState(), getLocal('decks'), getLocal('audio'), getLocal('shelf')]);
+      now.current = s; setState(s); setMaterial(m || null); setNarr(a || null); setShelf(h || null); setDecks(d || oldDecks()); setReady(true);
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
       off = await watchUser((u) => { who.current = u; setUser(u); if (u) syncNow(); });
     })().catch(() => setReady(true));
@@ -112,6 +117,7 @@ export default function App() {
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
     if (!catalog) return;
     const patch = linkSettings(link, { pages, passages, settings });
+    setPaper((x) => (x === link.id ? x : ''));                  // ほかの所から来たときは、書庫で開いていたページを閉じる
     if (patch) { setSettings(patch); setMessage(null); setRun({ kind: link.kind, at: Date.now(), linked: true }); setLink(null); window.scrollTo(0, 0); }
     else { setRun(null); setTab('settings'); setMessage({ bad: true, text: 'このページは、まだ REDLINE に入っていません。「教材を読み込み直す」から2つのファイルを選ぶと、続けて問題が開きます。' }); }
   }, [link, ready, catalog, pages, passages]);                 // eslint-disable-line react-hooks/exhaustive-deps
@@ -128,6 +134,8 @@ export default function App() {
     syncNow();
   };
   const close = () => { setRun(null); window.scrollTo(0, 0); };
+  const files = filesOf(catalog), onShelfHas = (id) => !!shelf && files.get(id) in shelf.sizes;
+  const openPaper = (id) => { setPaper(id); setTab('shelf'); setMessage(null); const p = pages.find((x) => x.id === id); setSettings({ shelf: { book: p ? p.book : '', last: id } }); };
 
   if (run) {
     const common = { state, settings, setSettings, onAnswer, onEnd, onClose: close };
@@ -137,6 +145,11 @@ export default function App() {
     if (run.kind === 'talk') return <Talk talks={activeTalks} {...common} />;
     if (run.kind === 'drive') return <Drive items={active} {...common} onHeard={(sec) => update((s) => ({ ...s, log: addLog(s.log, dev.current, { sec, judged: false }) }))} />;
     return <Training key={run.at} pages={pages} items={run.linked ? items : active} {...common} />;
+  }
+
+  if (paper && onShelfHas(paper)) {
+    const kinds = [items.some((it) => it.src.id === paper) && 'cards', passages.some((x) => x.id === paper) && 'read', !settings.mute && hears.has(paper) && 'hear', 'drill'].filter(Boolean);
+    return <Page id={paper} {...{ spot, pages, catalog, shelf, kinds, settings, setSettings }} clips={voiced.size ? clipsOf(paper) : null} onOpen={openPaper} onClose={() => setPaper('')} onStart={(kind) => setLink({ kind, id: paper })} />;
   }
 
   const onExport = () => {
@@ -150,9 +163,11 @@ export default function App() {
   return (
     <>
       {tab === 'home' && <Home {...{ pages, items: active, talks: activeTalks, state, settings, setSettings, material, onFiles, message, setRun }} />}
-      {tab === 'browse' && <Browse items={items} state={state} settings={settings} setRec={setRec} setMine={(m) => update((s) => ({ ...s, my: [...s.my.filter((x) => x.k !== m.k), m] }))} />}
+      {tab === 'shelf' && <Shelf {...{ pages, catalog, shelf, material, onFiles, message, settings, setSettings }} onShelf={setShelf} onOpen={openPaper} />}
+      {tab === 'browse' && <Browse onPaper={(id) => (onShelfHas(id) ? () => openPaper(id) : null)} items={items} state={state} settings={settings} setRec={setRec} setMine={(m) => update((s) => ({ ...s, my: [...s.my.filter((x) => x.k !== m.k), m] }))} />}
       {tab === 'records' && <Records items={items} state={state} />}
-      {tab === 'settings' && <Settings {...{ material, books, settings, setSettings, onFiles, message, user, syncInfo, onSync: syncNow, onExport, onImport, deckCount: decks.length, narration }}
+      {tab === 'settings' && <Settings {...{ material, books, settings, setSettings, onFiles, message, user, syncInfo, onSync: syncNow, onExport, onImport, deckCount: decks.length, narration, shelf }}
+        onShelf={setShelf} onDropShelf={async () => { await removeShelf(shelf); setShelf(null); }}
         onNarration={setNarr} onDropNarration={async () => { await removeNarration(); setNarr(null); }}
         onSignIn={() => signIn().catch((e) => { if (e.code !== 'auth/popup-closed-by-user') setSyncInfo({ state: 'error', at: 0, text: `ログインできませんでした（${e.code || e.message}）。` }); })} onSignOut={signOut} />}
       <nav className="tabs">{TABS.map(([k, l]) => <button key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => { setTab(k); setMessage(null); window.scrollTo(0, 0); }}>{l}</button>)}</nav>
