@@ -52,7 +52,7 @@ const CSS = `
   @media print{.rl-b{display:none !important;}.ps.rl-on{background:none;}section.rl-now{box-shadow:none;}}`;
 
 /** 開いた分析ページに、朗読のボタンを足し、リンクの行き先をアプリに合わせる。
- *  voiced: 朗読のある文の数（0 ならボタンを足さない）／onPlay(文の番号, 続けて流すか)／onPage(ファイル名)／onApp(ほかのアプリの URL)／onScroll(位置) */
+ *  voiced: 音声を流せる文の数（0 ならボタンを足さない）／onPlay(文の番号, 続けて流すか)／onPage(ファイル名)／onApp(ほかのアプリの URL)／onScroll(位置) */
 export function dress(win, { voiced = 0, onPlay, onPage, onApp, onScroll }) {
   const doc = win.document, style = doc.createElement('style'); style.textContent = CSS; doc.head.append(style);
   doc.addEventListener('click', (e) => {
@@ -67,10 +67,10 @@ export function dress(win, { voiced = 0, onPlay, onPage, onApp, onScroll }) {
   win.addEventListener('scroll', () => onScroll(win.scrollY), { passive: true });
 
   const text = doc.getElementById('ptrans'), secs = [...doc.querySelectorAll('#sentences > section[id^="sec"]')];
-  const real = secs.length === voiced && !!text && voiced > 0;  // 文の数が合わなければ、ずれた音を流さない
+  const real = secs.length === voiced && voiced > 0;  // 文の数が合わなければ、ずれた音を流さない（全文の欄がない古い形のページもある）
   let cur = -1, buttons = [];
   const paint = () => {
-    text.querySelectorAll('.ps').forEach((el) => el.classList.toggle('rl-on', +el.dataset.go === cur));
+    if (text) text.querySelectorAll('.ps').forEach((el) => el.classList.toggle('rl-on', +el.dataset.go === cur));
     secs.forEach((s, i) => s.classList.toggle('rl-now', i === cur));
   };
   if (real) {
@@ -79,14 +79,15 @@ export function dress(win, { voiced = 0, onPlay, onPage, onApp, onScroll }) {
       if (!all) b.setAttribute('aria-label', `文${i + 1}の朗読を聞く`);
       b.onclick = () => onPlay(i, all); h.classList.add('rl-h'); h.append(b); return b;
     };
-    buttons = [add(text.parentElement.querySelector('h2'), '全文を聞く', 0, true), ...secs.map((s, i) => add(s.querySelector('h2'), '聞く', i, false))];
-    new win.MutationObserver(paint).observe(text, { childList: true });   // 原文・訳のタブを切り替えると書き直されるので、色を付け直す
+    buttons = secs.map((s, i) => add(s.querySelector('h2'), '聞く', i, false));
+    if (text) buttons.unshift(add(text.parentElement.querySelector('h2'), '全文を聞く', 0, true));
+    if (text) new win.MutationObserver(paint).observe(text, { childList: true });   // 原文・訳のタブを切り替えると書き直されるので、色を付け直す
   }
   return {
     /** 流れている文に色を付ける。follow なら、画面の外に出たときに追いかける */
     mark(i, follow) {
       if (!real) return;
-      cur = i; paint(); const el = follow && text.querySelector(`.ps[data-go="${i}"]`); if (!el) return;
+      cur = i; paint(); const el = follow && text && text.querySelector(`.ps[data-go="${i}"]`); if (!el) return;
       const r = el.getBoundingClientRect();
       if (r.top < 60 || r.bottom > win.innerHeight - 16) win.scrollBy({ top: r.top - win.innerHeight * 0.25, behavior: 'smooth' });
     },

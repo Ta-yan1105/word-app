@@ -149,7 +149,8 @@ export default function App() {
 
   if (paper && onShelfHas(paper)) {
     const kinds = [items.some((it) => it.src.id === paper) && 'cards', passages.some((x) => x.id === paper) && 'read', !settings.mute && hears.has(paper) && 'hear', 'drill'].filter(Boolean);
-    return <Page id={paper} {...{ spot, pages, catalog, shelf, kinds, settings, setSettings }} clips={voiced.size ? clipsOf(paper) : null} onOpen={openPaper} onClose={() => setPaper('')} onStart={(kind) => setLink({ kind, id: paper })} />;
+    const lines = ((catalog.find((e) => e.id === paper) || {}).cards || []).filter((c) => c.t === 'sentence');
+    return <Page id={paper} lines={lines} {...{ spot, pages, catalog, shelf, kinds, settings, setSettings }} clips={voiced.size ? clipsOf(paper) : null} onOpen={openPaper} onClose={() => setPaper('')} onStart={(kind) => setLink({ kind, id: paper })} />;
   }
 
   const onExport = () => {
@@ -163,7 +164,7 @@ export default function App() {
   return (
     <>
       {tab === 'home' && <Home {...{ pages, items: active, talks: activeTalks, state, settings, setSettings, material, onFiles, message, setRun }} />}
-      {tab === 'shelf' && <Shelf {...{ pages, catalog, shelf, material, onFiles, message, settings, setSettings }} onShelf={setShelf} onOpen={openPaper} />}
+      {tab === 'shelf' && <Shelf {...{ pages, catalog, shelf, material, onFiles, message, settings, setSettings, narration }} onNarration={setNarr} onShelf={setShelf} onOpen={openPaper} />}
       {tab === 'browse' && <Browse onPaper={(id) => (onShelfHas(id) ? () => openPaper(id) : null)} items={items} state={state} settings={settings} setRec={setRec} setMine={(m) => update((s) => ({ ...s, my: [...s.my.filter((x) => x.k !== m.k), m] }))} />}
       {tab === 'records' && <Records items={items} state={state} />}
       {tab === 'settings' && <Settings {...{ material, books, settings, setSettings, onFiles, message, user, syncInfo, onSync: syncNow, onExport, onImport, deckCount: decks.length, narration, shelf }}
