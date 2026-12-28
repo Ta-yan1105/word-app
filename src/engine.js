@@ -146,13 +146,14 @@ export function gapped(it) {
 /* ---------- 出題の形 ---------- */
 export const FORMATS = {
   cloze: '原文の穴を埋める', recall: '英語で言う', compose: '英語にする', listen: '聞き取る',
-  own: '自分の文で使う', rebuild: '原文を組み立てる', talk: '話す', card: '一問一答', read: '読解',
+  own: '自分の文で使う', rebuild: '原文を組み立てる', talk: '話す', card: '一問一答', read: '読解', hear: '聞いて答える', dict: 'ディクテーション',
 };
 export function formatsOf(it) {
   if (it.type === 'sentence') return it.n >= 5 && it.n <= 24 && !badForm(it.en) ? ['rebuild', ...(it.n <= 16 ? ['listen'] : [])] : [];
   const f = [];
   if (it.blank) f.push('cloze'); else if (it.say) f.push('recall');
-  if (it.exEn) { f.push('compose'); if (wordCount(it.exEn) <= 14) f.push('listen'); }
+  if (it.exEn) f.push('compose');
+  if (it.voiced || (it.exEn && wordCount(it.exEn) <= 14)) f.push('listen');   // 朗読のある語句は、本文の文を聞いて空所を埋める
   f.push('own');
   return f;
 }
@@ -165,8 +166,11 @@ export const answerOf = (it, fmt) =>
   fmt === 'cloze' ? it.blank.map(([a, b]) => it.ctx.en.slice(a, b)).join(' ')
     : fmt === 'recall' ? it.say
       : fmt === 'compose' ? it.exEn
-        : fmt === 'listen' ? (it.type === 'sentence' ? it.en : it.exEn)
+        : fmt === 'listen' ? (it.type === 'sentence' ? it.en : it.voiced ? it.blank.map(([a, b]) => it.ctx.en.slice(a, b)).join(' ') : it.exEn)
           : fmt === 'rebuild' ? it.en : '';
+
+/** 聞き取りで流す英文 */
+export const heardOf = (it) => (it.type === 'sentence' ? it.en : it.voiced ? it.ctx.en : it.exEn);
 
 /** レッドライン（この秒数までに答える）。pace が小さいほど厳しい */
 export function lineFor(it, fmt, style, pace = 1) {
@@ -175,7 +179,7 @@ export function lineFor(it, fmt, style, pace = 1) {
   const base = fmt === 'cloze' ? wordCount(it.ctx.en) / 3.5 + 3 + out
     : fmt === 'recall' ? 3 + out
       : fmt === 'compose' ? 4 + w * 0.8 + out
-        : fmt === 'listen' ? 2 + w / 2.6 + out
+        : fmt === 'listen' ? 2 + wordCount(heardOf(it)) / 2.6 + out
           : fmt === 'rebuild' ? 4 + it.ja.length / 9 + w * 0.6 + out
             : style === 'type' ? 40 : 20;
   return Math.max(4, base * pace);

@@ -1,7 +1,9 @@
 // 訓練エンジンの確認（npm test）
-import { DRILL_PICKS, addLog, buildItems, buildTalks, cardDue, cardNew, cardWeak, cardsOf, createSession, dayOf, emptyState, formatFor, formatsOf, gapped, grade, gradeCard, isDue, isWeak, markup, mergeState, nextPace, parseHubFile, sameText, segments, sumLog } from './engine';
+import { DRILL_PICKS, addLog, buildItems, buildTalks, cardDue, cardNew, cardWeak, cardsOf, createSession, dayOf, emptyState, formatFor, formatsOf, gapped, grade, gradeCard, isDue, isWeak, markup, mergeState, nextPace, parseHubFile, sameText, segments, sumLog, answerOf, heardOf, lineFor } from './engine';
 import { booksOf, buildPages, groupsOf, labelOf } from './range';
 import { linkSettings, parseLink } from './link';
+import { buildHears, gradeOf, holesOf, namesIn, scoreOf } from './hearing';
+import { clipFor, clipsOf, parseTiming, setNarration, tracksOf, unitsOf, voicedPages } from './narration';
 import { VOLUMES, buildPassages, countOf, makeChoice, makeCloze, pickOpen, proofOf } from './reading';
 
 const entry = {
@@ -197,4 +199,38 @@ test('ハブの分析ページから、そのページだけを選んで開け�
   const bare = [{ ...books[0], mc: [], open: [] }];
   expect(linkSettings({ kind: 'read', id: 'a' }, { ...at, passages: bare }).read.mode).toBe('b');
   expect(linkSettings({ kind: 'drill', id: 'ない' }, at)).toBe(null);
+});
+
+/* 朗読と聞き取り */
+const spoken = { id: 'n-p1', title: 'N p.1', series: 'N 本文', page: 1, cards: [
+  { t: 'sentence', en: 'In 2002, the foundation gave a grant to Roediger and nine others.', ja: '一' }, { t: 'sentence', en: "It's a story of hard work.", ja: '二' },
+  { t: 'phrase', en: 'grant', ja: '助成金', ex: '', s: 0, h: [[31, 36]] }] };
+const timing = { book: 'N', dir: 'd', file: 'N ###.mp3', pages: { 'n-p1': [[1, 2, 6, [[4, 3.1], [8, 4.4]]], [2, 0.5, 2.5]] } };
+test('朗読の対応表を読み、文と音を結ぶ。文の数が合わないページは使わない', () => {
+  expect(parseTiming(`// 説明\nwindow.AUDIO_TIMING = ${JSON.stringify(timing)};\n`)).toEqual(timing); expect(() => parseTiming('x')).toThrow(); expect(tracksOf(timing)).toEqual([1, 2]);
+  setNarration({ timing, have: [1, 2] }, [spoken]);
+  expect(clipFor("  It's a story   of hard work. ")).toMatchObject({ t: 2, from: 0.5, to: 2.5 }); expect([...voicedPages().keys()]).toEqual(['n-p1']);
+  const u = unitsOf(clipsOf('n-p1')[0]);
+  expect(u.map((x) => x.en)).toEqual(['In 2002, the foundation', 'gave a grant to', 'Roediger and nine others.']); expect(u.map((x) => [x.from, x.to])).toEqual([[2, 3.1], [3.1, 4.4], [4.4, 6]]);
+  setNarration({ timing, have: [1] }, [spoken]); expect(clipFor("It's a story of hard work.")).toBe(undefined); expect(voicedPages().size).toBe(0);
+  setNarration({ timing, have: [1, 2] }, [{ ...spoken, cards: spoken.cards.slice(1) }]); expect(voicedPages().size).toBe(0);
+});
+test('聞き取りの問いは、専用の問いを使い、なければ読解の四択で代わりをする', () => {
+  setNarration({ timing, have: [1, 2] }, [spoken]); const q = { q: 'Q', o: ['a', 'b', 'c', 'd'], s: [1], w: '理由' };
+  const own = buildHears(voicedPages(), { ls: { 'n-p1': { r: [1, 1], q: [q, q] } }, mc: { 'n-p1': [q] } }).get('n-p1');
+  expect(own).toMatchObject({ first: 1, sec: 2 }); expect(own.qs).toHaveLength(2); expect(own.clips).toHaveLength(1);
+  expect(buildHears(voicedPages(), { mc: { 'n-p1': [q] } }).get('n-p1')).toMatchObject({ first: 0, sec: 6 }); expect(buildHears(voicedPages(), {}).size).toBe(0);
+});
+test('ディクテーション：名前と数を先に見せ、空所は重ならず、9割で「できた」', () => {
+  expect(namesIn('In 2002, the James S. McDonnell Foundation of St. Louis, Missouri, gave it.')).toEqual(['2002', 'James S. McDonnell Foundation', 'St. Louis', 'Missouri']);
+  expect(namesIn('But I know that. “We do,” she said.')).toEqual([]);
+  const [it] = buildItems([spoken]);
+  for (let k = 0; k < 40; k++) { const h = holesOf(it); expect(h.length).toBeGreaterThanOrEqual(2); h.forEach(([a, b], i) => { expect(it.en.slice(a, b)).toMatch(/^[A-Za-z0-9].*[A-Za-z0-9]$|^a$/); if (h[i + 1]) expect(h[i + 1][0]).toBeGreaterThan(b); }); expect(h.some(([a, b]) => it.en.slice(a, b) === 'grant')).toBe(true); }
+  expect(scoreOf('the foundation give grant', 'the foundation gave a grant')).toEqual({ ok: 3, n: 5 }); expect(scoreOf('', 'a b')).toEqual({ ok: 0, n: 2 });
+  expect([gradeOf(10, 10, 0), gradeOf(10, 10, 1), gradeOf(9, 10, 0), gradeOf(8, 10, 0)]).toEqual(['easy', 'good', 'good', 'again']);
+});
+test('朗読のある語句は、総合訓練の聞き取りで、本文の文を聞いて空所を埋める', () => {
+  const it = { ...buildItems([spoken]).find((x) => x.type === 'phrase'), voiced: true };
+  expect(formatsOf(it)).toContain('listen'); expect(answerOf(it, 'listen')).toBe('grant'); expect(heardOf(it)).toBe(spoken.cards[0].en); expect(lineFor(it, 'listen', 'type')).toBeGreaterThan(4);
+  expect(formatsOf({ ...it, voiced: undefined })).not.toContain('listen');
 });

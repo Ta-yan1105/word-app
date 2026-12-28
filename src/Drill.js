@@ -1,7 +1,7 @@
 // 訓練の本体：1問ずつ出し、レッドラインと自信の両方で答えを測る
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { createSession, answerOf, lineFor, sameText, grade, nextPace, dayOf, dayParts } from './engine';
+import { createSession, answerOf, heardOf, lineFor, sameText, grade, nextPace, dayOf, dayParts } from './engine';
 import { speak, hush, dictate, canDictate, keepAwake } from './speech';
 import { Redline, RedPen, Reveal, Say, SoundToggle, clock, sourceOf } from './ui';
 
@@ -10,19 +10,14 @@ const nextDay = (rec) => { const n = rec.d - dayOf(); if (n <= 1) return '明日
 /* ---------- 問いの見せ方 ---------- */
 const initials = (s) => s.split(/\s+/).map((w) => w[0] + '＿').join(' ');
 
-const Cloze = ({ it, hint }) => {
+const Holes = ({ it, hint }) => {
   const { en } = it.ctx, out = []; let at = 0;
   it.blank.forEach(([a, b], i) => {
     out.push(en.slice(at, a), <span key={i} className="blank" style={{ minWidth: `${Math.max(3, (b - a) * 0.62)}em` }}>{hint ? initials(en.slice(a, b)) : ''}</span>); at = b;
   });
-  return (
-    <>
-      <p className="cue">{it.ja}</p>
-      <p className={'en ' + (en.length > 260 ? 'long' : 'big')} lang="en">{out}{en.slice(at)}</p>
-      {hint && <p className="ja">{it.ctx.ja}</p>}
-    </>
-  );
+  return <p className={'en ' + (en.length > 260 ? 'long' : 'big')} lang="en">{out}{en.slice(at)}</p>;
 };
+const Cloze = ({ it, hint }) => <><p className="cue">{it.ja}</p><Holes it={it} hint={hint} />{hint && <p className="ja">{it.ctx.ja}</p>}</>;
 const Question = ({ q, hint, plays, onPlay }) => {
   const { it, fmt } = q;
   if (fmt === 'cloze') return <Cloze it={it} hint={hint} />;
@@ -32,7 +27,8 @@ const Question = ({ q, hint, plays, onPlay }) => {
   if (fmt === 'listen') return (
     <>
       <button className="replay" onClick={onPlay}>もう一度聞く{plays > 1 ? `（${plays}回）` : ''}</button>
-      {hint && <p className="hintline">{it.type === 'sentence' ? it.ja : it.exJa}</p>}
+      {it.voiced && it.type === 'phrase' && <Holes it={it} hint={hint} />}
+      {hint && <p className="hintline">{it.type === 'sentence' ? it.ja : it.voiced ? it.ja : it.exJa}</p>}
     </>
   );
   return <><p className="cue big en" lang="en">{it.en}</p><p className="cue">{it.ja}</p>{hint && it.exEn && <p className="hintline en" lang="en">{it.exEn}</p>}</>;
@@ -44,7 +40,7 @@ const ORDER = {
 const JUDGE = { compose: '伝わる英文になりましたか。', rebuild: '意味と形を再現できましたか。', own: '自然な英文になりましたか。' };
 
 /** 答え合わせで読み上げる英文 */
-const aloud = ({ it, fmt }) => (fmt === 'own' ? '' : fmt === 'cloze' && it.ctx.en.length < 120 ? it.ctx.en : answerOf(it, fmt));
+const aloud = ({ it, fmt }) => (fmt === 'own' ? '' : fmt === 'listen' ? heardOf(it) : fmt === 'cloze' && it.ctx.en.length < 120 ? it.ctx.en : answerOf(it, fmt));
 
 export default function Drill({ items, state, settings, setSettings, opts, onAnswer, onEnd, onClose, onSetup, onAgain }) {
   const [prog] = useState(() => ({ ...state.prog }));
@@ -67,7 +63,7 @@ export default function Drill({ items, state, settings, setSettings, opts, onAns
   const line = q ? lineFor(q.it, q.fmt, settings.style, startPace) : 10;
   const answer = q ? answerOf(q.it, q.fmt) : '';
 
-  const play = useCallback(() => { setPlays((n) => n + 1); speak(answer, { rate: settings.rate, voice: settings.voice, vary: settings.vary }); }, [answer, settings]);
+  const play = useCallback(() => { setPlays((n) => n + 1); speak(q ? heardOf(q.it) : '', { rate: settings.rate, voice: settings.voice, vary: settings.vary }); }, [q, settings]);
 
   /* 出題のたびに時計を合わせる */
   useEffect(() => {
@@ -160,13 +156,13 @@ export default function Drill({ items, state, settings, setSettings, opts, onAns
       <Redline key={q.no} line={line} stopped={!ask} />
 
       <section className="ask">
-        <p className="task">{ORDER[settings.style][fmt]}{q.again && <span>もう一度</span>}{q.isNew && <span>初めて</span>}</p>
+        <p className="task">{fmt === 'listen' && it.voiced && it.type === 'phrase' ? `聞こえた語句を、空所に${typing ? '打つ' : '入れて声に出す'}` : ORDER[settings.style][fmt]}{q.again && <span>もう一度</span>}{q.isNew && <span>初めて</span>}</p>
         {ask && <Question q={q} hint={hint} plays={plays} onPlay={play} />}
         {!ask && fmt === 'compose' && <p className="cue">{it.exJa}</p>}
 
         {ask && (typing || (canDictate && fmt !== 'listen')) && (
           <div className="answerbox">
-            {(typing || mic || text) && <textarea ref={box} className="en" lang="en" rows={fmt === 'cloze' || fmt === 'recall' ? 1 : 3} value={text} onChange={(e) => setText(e.target.value)}
+            {(typing || mic || text) && <textarea ref={box} className="en" lang="en" rows={fmt === 'cloze' || fmt === 'recall' || (fmt === 'listen' && it.voiced && it.type === 'phrase') ? 1 : 3} value={text} onChange={(e) => setText(e.target.value)}
               placeholder={typing ? '' : '声がここに出ます'} aria-label="答え" autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck="false" autoFocus={typing} />}
             {canDictate && <button className={'mic' + (mic ? ' on' : '')} onClick={toggleMic}>{mic ? '止める' : '声で入れる'}</button>}
           </div>

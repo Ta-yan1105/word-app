@@ -8,11 +8,14 @@ import { mins, SoundToggle } from './ui';
 import { buildPages, labelOf } from './range';
 import { buildPassages } from './reading';
 import { linkSettings, parseLink } from './link';
+import { buildHears } from './hearing';
+import { clipFor, removeNarration, setNarration, voicedPages } from './narration';
 import Cards from './Cards';
 import Reader from './Reader';
 import Training from './Training';
 import Talk from './Talk';
 import Drive from './Drive';
+import Listen from './Listen';
 import Browse from './Browse';
 import Records from './Records';
 import Settings, { LoadMaterial } from './Settings';
@@ -23,20 +26,21 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [material, setMaterial] = useState(null);             // { catalog, concepts, at }
   const [state, setState] = useState(null);                   // 進捗・記録・自分で足した語句
+  const [narration, setNarr] = useState(null);                // 朗読（{ timing, have, size, at }）。音声そのものは IndexedDB にある
   const [settings, setSet] = useState(loadSettings);
   const [decks, setDecks] = useState([]);
   const [user, setUser] = useState(null);
   const [syncInfo, setSyncInfo] = useState({ state: 'idle', at: 0 });
   const [message, setMessage] = useState(null);
   const [tab, setTab] = useState('home');
-  const [run, setRun] = useState(null);                       // { kind: 'cards' | 'read' | 'drill' | 'talk' | 'drive', ... }
+  const [run, setRun] = useState(null);                       // { kind: 'cards' | 'hear' | 'read' | 'drill' | 'talk' | 'drive', ... }
   const [link, setLink] = useState(() => parseLink(window.location.hash));   // ハブの分析ページから来たときの行き先
   const now = useRef(null), dev = useRef(deviceId()), who = useRef(null), busy = useRef(false);
 
   const update = useCallback((fn) => { now.current = fn(now.current); setState(now.current); setLocal('state', now.current).catch(() => setMessage({ bad: true, text: 'この端末に進捗を保存できませんでした。空き容量を確認してください。' })); }, []);
   const setSettings = useCallback((patch) => setSet((s) => { const n = { ...s, ...patch }; saveSettings(n); return n; }), []);
 
-  useLayoutEffect(() => setSound({ mute: settings.mute, voice: settings.voice }), [settings.mute, settings.voice]);
+  useLayoutEffect(() => setSound({ mute: settings.mute, voice: settings.voice, read: settings.nrate }), [settings.mute, settings.voice, settings.nrate]);
 
   const syncNow = useCallback(async () => {
     if (!who.current || busy.current) return;
@@ -55,8 +59,8 @@ export default function App() {
   useEffect(() => {
     let off = () => {};
     (async () => {
-      const [m, s, d] = await Promise.all([getLocal('material'), loadState(), getLocal('decks')]);
-      now.current = s; setState(s); setMaterial(m || null); setDecks(d || oldDecks()); setReady(true);
+      const [m, s, d, a] = await Promise.all([getLocal('material'), loadState(), getLocal('decks'), getLocal('audio')]);
+      now.current = s; setState(s); setMaterial(m || null); setNarr(a || null); setDecks(d || oldDecks()); setReady(true);
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
       off = await watchUser((u) => { who.current = u; setUser(u); if (u) syncNow(); });
     })().catch(() => setReady(true));
@@ -86,7 +90,10 @@ export default function App() {
   };
 
   const catalog = material ? material.catalog : null, my = state ? state.my : null;
-  const items = useMemo(() => buildItems(catalog || [], settings.decks ? decks : [], my || []), [catalog, decks, my, settings.decks]);
+  // 朗読のある文は、ここから先のどの画面でも人の声で流れる（speech.js が、文の文字から朗読を探す）
+  const voiced = useMemo(() => { setNarration(narration, catalog || []); return voicedPages(); }, [narration, catalog]);
+  const items = useMemo(() => { const l = buildItems(catalog || [], settings.decks ? decks : [], my || []); return voiced.size ? l.map((it) => (it.type === 'phrase' && it.blank && clipFor(it.ctx.en) ? { ...it, voiced: true } : it)) : l; }, [catalog, decks, my, settings.decks, voiced]);
+  const hears = useMemo(() => buildHears(voiced, material && material.concepts), [voiced, material]);
   const talks = useMemo(() => buildTalks(catalog || [], material && material.concepts), [catalog, material]);
   const books = useMemo(() => { const n = {}; (catalog || []).forEach((e) => { const b = bookOf(e); n[b] = (n[b] || 0) + e.cards.length; }); if (settings.decks) decks.forEach((d) => { n['旧版：' + d.name] = d.cards.length; }); return Object.entries(n).sort((a, b) => b[1] - a[1]); }, [catalog, decks, settings.decks]);
   const pages = useMemo(() => buildPages(catalog || [], settings.decks ? decks : [], (my || []).some((m) => !m.del)), [catalog, decks, my, settings.decks]);
@@ -114,7 +121,7 @@ export default function App() {
   /* 訓練の記録 */
   const setRec = (k, rec) => update((s) => ({ ...s, prog: { ...s.prog, [k]: rec } }));
   const onAnswer = (q, rec, r) => update((s) => ({ ...s, prog: { ...s.prog, [q.it.k]: rec }, log: r ? addLog(s.log, dev.current, { ...r, fmt: q.fmt }) : s.log }));
-  const onPage = (recs, logs) => update((s) => ({ ...s, prog: { ...s.prog, ...recs }, log: logs.reduce((l, r) => addLog(l, dev.current, { ok: r.ok, sec: r.sec, judged: !r.reading, fmt: 'read' }), s.log) }));
+  const onPage = (recs, logs, fmt = 'read') => update((s) => ({ ...s, prog: { ...s.prog, ...recs }, log: logs.reduce((l, r) => addLog(l, dev.current, { ok: r.ok, sec: r.sec, judged: !r.reading, fmt }), s.log) }));
   const onEnd = (t) => {
     if (t.k >= 8) update((s) => ({ ...s, pace: nextPace(s.pace, t.k, t.fk), paceT: Date.now() }));
     if (user && settings.logs && t.sec >= 30) writeStudyLog(user.uid, t.sec, t.c).catch(() => {});
@@ -126,6 +133,7 @@ export default function App() {
     const common = { state, settings, setSettings, onAnswer, onEnd, onClose: close };
     if (run.kind === 'cards') return <Cards key={run.at} pages={pages} items={items} {...common} setRec={setRec} />;
     if (run.kind === 'read') return <Reader key={run.at} pages={pages} passages={passages} {...common} onPage={onPage} />;
+    if (run.kind === 'hear') return <Listen key={run.at} {...{ pages, items, hears, voiced, narration, onPage }} onNarration={setNarr} stale={!!material && !(material.concepts && material.concepts.ls)} {...common} />;
     if (run.kind === 'talk') return <Talk talks={activeTalks} {...common} />;
     if (run.kind === 'drive') return <Drive items={active} {...common} onHeard={(sec) => update((s) => ({ ...s, log: addLog(s.log, dev.current, { sec, judged: false }) }))} />;
     return <Training key={run.at} pages={pages} items={run.linked ? items : active} {...common} />;
@@ -144,7 +152,8 @@ export default function App() {
       {tab === 'home' && <Home {...{ pages, items: active, talks: activeTalks, state, settings, setSettings, material, onFiles, message, setRun }} />}
       {tab === 'browse' && <Browse items={items} state={state} settings={settings} setRec={setRec} setMine={(m) => update((s) => ({ ...s, my: [...s.my.filter((x) => x.k !== m.k), m] }))} />}
       {tab === 'records' && <Records items={items} state={state} />}
-      {tab === 'settings' && <Settings {...{ material, books, settings, setSettings, onFiles, message, user, syncInfo, onSync: syncNow, onExport, onImport, deckCount: decks.length }}
+      {tab === 'settings' && <Settings {...{ material, books, settings, setSettings, onFiles, message, user, syncInfo, onSync: syncNow, onExport, onImport, deckCount: decks.length, narration }}
+        onNarration={setNarr} onDropNarration={async () => { await removeNarration(); setNarr(null); }}
         onSignIn={() => signIn().catch((e) => { if (e.code !== 'auth/popup-closed-by-user') setSyncInfo({ state: 'error', at: 0, text: `ログインできませんでした（${e.code || e.message}）。` }); })} onSignOut={signOut} />}
       <nav className="tabs">{TABS.map(([k, l]) => <button key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => { setTab(k); setMessage(null); window.scrollTo(0, 0); }}>{l}</button>)}</nav>
     </>
@@ -166,6 +175,7 @@ function Home({ pages, items, talks, state, settings, setSettings, material, onF
           <>
             <button className="quiz" onClick={() => setRun({ kind: 'cards' })}><b>一問一答</b><span>本文の文で、語句を1つずつ覚える</span>{last(settings.card)}</button>
             {material && <button className="quiz alt" onClick={() => setRun({ kind: 'read' })}><b>読解</b><span>本文を読んで、内容の問いと穴埋めに答える</span>{last(settings.read)}</button>}
+            {material && <button className="quiz alt" onClick={() => setRun({ kind: 'hear' })}><b>聞き取り</b><span>朗読を聞いて、英語の問いに答える・書き取る</span>{last(settings.hear)}</button>}
             <button className="quiz alt" onClick={() => setRun({ kind: 'drill' })}><b>総合訓練</b><span>空所・英作・組み立てを混ぜて、時間を決めて解く</span>{last(settings.drill, due ? `復習が${due}問` : '')}</button>
             <ul className="menu">
               {talks.length > 0 && <li><button onClick={() => setRun({ kind: 'talk' })}>話す<span>要約と問い {talks.length}問</span></button></li>}

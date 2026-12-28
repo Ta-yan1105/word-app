@@ -1,14 +1,15 @@
 // 読み上げ・声の文字起こし・録音・画面を消さない設定
-// 読み上げは端末に入っている声だけを使う（料金はかからず、英文を外に送ることもない）
+// 朗読を取り込んである文は、人の朗読で流す。それ以外は、端末に入っている声だけを使う（料金はかからず、英文を外に送ることもない）
 import { dayOf, hash } from './engine';
+import { clipFor, playClips, setReadSpeed, stopClip } from './narration';
 
 /* ---------- 読み上げ ---------- */
 let conf = { mute: false, voice: '' }, current = 0, release = () => {};
 const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
 export const canSpeak = !!synth;
-export const hush = () => { current++; if (synth) synth.cancel(); release(); release = () => {}; };
+export const hush = () => { current++; stopClip(); if (synth) synth.cancel(); release(); release = () => {}; };
 /** 画面が変わるたびに App.js から呼ばれる */
-export const setSound = (c) => { conf = { ...conf, ...c }; if (conf.mute) hush(); };
+export const setSound = (c) => { conf = { ...conf, ...c }; if (c.read) setReadSpeed(c.read); if (conf.mute) hush(); };
 
 // Mac / iPhone には効果音のような声も入っているので、使える声だけを名前で選び、自然なものを先に並べる
 // Mac の Microsoft Edge で開くと、無料の自然な声（Online (Natural)）が使える
@@ -26,6 +27,8 @@ const pickBy = (a, text) => a[parseInt(hash(text + dayOf()).slice(-5), 36) % a.l
 export function speak(text, { lang = 'en', rate = 1, vary = false } = {}) {
   const t = String(text || '').replace(/[*〜～…]/g, ' ').replace(/\s+/g, ' ').trim();
   hush();
+  const clip = lang === 'en' && !conf.mute && clipFor(text);
+  if (clip) return playClips([clip]).catch(() => true);
   if (!synth || conf.mute || !t) return Promise.resolve(true);
   const id = current;
   return new Promise((done) => {

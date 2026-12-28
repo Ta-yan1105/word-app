@@ -353,3 +353,27 @@ button.gap.on { background: var(--wash); border-color: var(--red); box-shadow: 0
   .read .panel { margin-top: 0; padding-top: 0; border-top: 0; position: sticky; top: 16px; }
   .read.b .reader:not(:has(.panel)), .read.c .reader:not(:has(.panel)) { max-width: 720px; margin: 0 auto; }
 }
+
+/* 聞き取り */
+.pairrow { display: grid; gap: 0 24px; }
+@media (min-width: 700px) { .pairrow { grid-template-columns: 1fr 1fr; } }
+.listen.read { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+.listen > .src { margin: 4px 0 10px; }
+.playline { height: 5px; background: var(--rule); margin-bottom: 18px; }
+.playline i { display: block; height: 100%; background: var(--red); transform-origin: left; }
+.wait { min-height: 40vh; display: grid; place-items: center; }
+.hq { display: grid; gap: 12px; padding: 18px 0 22px; border-bottom: 1px solid var(--rule); }
+.hq .options button { padding: 10px 14px; }
+.hq .options .en { font-size: 17px; }
+.passage .s.now { background: var(--wash); box-shadow: 0 0 0 3px var(--wash); }
+.names { margin-bottom: 12px; }
+.names .en { font-size: 16px; color: var(--ink); }
+.written { border-left: 2px solid var(--rule); padding-left: 12px; margin-bottom: 6px; }
+.written .redpen { font-size: 19px; line-height: 2.3; }
+.dict { line-height: 2.2; }
+.hole-in { border: 0; border-bottom: 2px solid var(--ink); border-radius: 0; background: var(--wash); font-size: 1em; line-height: 1.3; padding: 2px 6px; margin: 0 2px; max-width: 100%; }
+.hole-in:focus { outline: 0; border-color: var(--red); }
+.listen .answer { border-top: 1px solid var(--rule); padding-top: 16px; }
+.dock .keyhint { display: none; margin: 8px 0 0; text-align: center; }
+@media (hover: hover) and (min-width: 700px) { .dock .keyhint { display: block; } }
+.listen .dock .three .btn { padding-inline: 4px; font-size: clamp(14px, 3.7vw, 17px); white-space: nowrap; }

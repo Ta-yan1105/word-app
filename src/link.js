@@ -1,10 +1,10 @@
-// ハブの分析ページからの入口。#cards=ページの id で一問一答、#read= で読解、#drill= で総合訓練を、そのページだけを選んで開く
+// ハブの分析ページからの入口。#cards=ページの id で一問一答、#hear= で聞き取り、#read= で読解、#drill= で総合訓練を、そのページだけを選んで開く
 import { countOf } from './reading';
 
-const SEL = { cards: 'card', read: 'read', drill: 'drill' };   // 種類ごとの、設定の中の「前回の範囲」の名前
+const SEL = { cards: 'card', read: 'read', drill: 'drill', hear: 'hear' };   // 種類ごとの、設定の中の「前回の範囲」の名前
 
 export const parseLink = (hash) => {
-  const m = /^#(cards|read|drill)=(.+)$/.exec(hash || ''); if (!m) return null;
+  const m = /^#(cards|read|drill|hear)=(.+)$/.exec(hash || ''); if (!m) return null;
   try { return { kind: m[1], id: decodeURIComponent(m[2]) }; } catch (e) { return null; }
 };
 

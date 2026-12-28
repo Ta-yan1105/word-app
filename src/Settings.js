@@ -1,6 +1,8 @@
 // 設定：教材の読み込み・答え方・音声・同期・控え
 import { useRef, useState } from 'react';
 import { englishVoices, speak } from './speech';
+import LoadNarration, { mb } from './LoadNarration';
+import { SPEEDS } from './Listen';
 
 const time = (ms) => { if (!ms) return ''; const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const Choice = ({ name, value, options, onPick }) => <div className="pick">{options.map(([v, l]) => <label key={String(v)}><input type="radio" name={name} checked={value === v} onChange={() => onPick(v)} />{l}</label>)}</div>;
@@ -41,7 +43,7 @@ function Sound({ settings, setSettings }) {
   );
 }
 
-export default function Settings({ material, books, settings, setSettings, onFiles, message, user, syncInfo, onSignIn, onSignOut, onSync, onExport, onImport, deckCount }) {
+export default function Settings({ material, books, settings, setSettings, onFiles, message, user, syncInfo, onSignIn, onSignOut, onSync, onExport, onImport, deckCount, narration, onNarration, onDropNarration }) {
   const restore = useRef(null);
   const toggle = (b) => setSettings({ off: settings.off.includes(b) ? settings.off.filter((x) => x !== b) : [...settings.off, b] });
   return (
@@ -53,6 +55,13 @@ export default function Settings({ material, books, settings, setSettings, onFil
         <LoadMaterial material={material} onFiles={onFiles} message={message} />
         {books.length > 0 && <fieldset className="books"><legend>訓練に出す本</legend>{books.map(([b, n]) => <label key={b}><input type="checkbox" checked={!settings.off.includes(b)} onChange={() => toggle(b)} /><span>{b}</span><small>{n}</small></label>)}</fieldset>}
         {deckCount > 0 && <label className="check"><input type="checkbox" checked={settings.decks} onChange={(e) => setSettings({ decks: e.target.checked })} />旧版で作った束（{deckCount}束）も教材に加える</label>}
+      </section>
+      <section>
+        <h2>朗読</h2>
+        {narration && <><p>『{narration.timing.book}』の{narration.have.length}トラック（{mb(narration.size)}）を読み込みずみ。この本の文は、どの問題でも人の朗読で流れます。</p>
+          <p className="cap">朗読の速さ</p><Choice name="nrate" value={settings.nrate} options={SPEEDS.map((v) => [v, `${v.toFixed(1)}倍`])} onPick={(nrate) => setSettings({ nrate })} /></>}
+        <LoadNarration narration={narration} onLoaded={onNarration} />
+        {narration && <div className="minor"><button className="plain" onClick={() => { if (window.confirm('朗読をこの端末から消しますか。記録は残ります。')) onDropNarration(); }}>朗読をこの端末から消す</button></div>}
       </section>
       <section>
         <h2>答え方</h2>
