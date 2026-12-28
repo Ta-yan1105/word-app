@@ -11,7 +11,7 @@ export const LoadMaterial = ({ material, onFiles, message, first }) => {
   const input = useRef(null);
   return (
     <div className="load">
-      <p>デスクトップの「英語学習ハブ」フォルダから、<b>catalog.js</b> と <b>concepts.js</b> の2つを選びます。{first && 'iPhone では、ファイルアプリの iCloud Drive →「デスクトップ」→「英語学習ハブ」にあります。'}</p>
+      <p>デスクトップの「英語学習ハブ」フォルダから、<b>catalog.js</b> と <b>concepts.js</b> の2つを選びます。{first && 'iPhone・iPad では、ファイルアプリの iCloud Drive →「デスクトップ」→「英語学習ハブ」にあります。'}</p>
       <button className={'btn' + (first ? ' solid' : '')} onClick={() => input.current.click()}>{material ? '教材を読み込み直す' : '教材を読み込む'}</button>
       <input ref={input} type="file" multiple hidden onChange={(e) => { onFiles([...e.target.files]); e.target.value = ''; }} />
       {message && <p className={'small' + (message.bad ? ' red' : '')} role="status">{message.text}</p>}
@@ -36,7 +36,7 @@ function Sound({ settings, setSettings }) {
           <label className="check"><input type="checkbox" checked={settings.vary} onChange={(e) => setSettings({ vary: e.target.checked })} />聞き取りでは、文ごとに声を変える</label>
           <label className="check"><input type="checkbox" checked={settings.auto} onChange={(e) => setSettings({ auto: e.target.checked })} />答え合わせのときに読み上げる</label>
           <button className="btn" onClick={() => test()}>試しに聞く</button>
-          <p className="small">Mac では Microsoft Edge で開くと、無料の自然な声を選べます。iPhone では端末の標準の声だけです。人の発音は、各語句の YouGlish で聞けます。</p>
+          <p className="small">Mac では Microsoft Edge で開くと、無料の自然な声を選べます。iPhone・iPad では端末の標準の声だけです。人の発音は、各語句の YouGlish で聞けます。</p>
         </>
       )}
     </section>
@@ -79,7 +79,7 @@ export default function Settings({ material, books, settings, setSettings, onFil
           </>
         ) : (
           <>
-            <p>ログインすると、進捗・記録・自分で足した語句を Mac と iPhone で共有できます。教材は端末ごとに読み込みます。</p>
+            <p>ログインすると、進捗・記録・自分で足した語句を Mac・iPad・iPhone で共有できます。教材は端末ごとに読み込みます。</p>
             <button className="btn" onClick={onSignIn}>Google でログインする</button>
             {syncInfo.state === 'error' && <p className="small red" role="status">{syncInfo.text}</p>}
           </>
