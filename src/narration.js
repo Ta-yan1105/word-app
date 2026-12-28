@@ -2,6 +2,7 @@
 // 音声も対応表も、この端末の IndexedDB だけに置く（ネットには送らない）
 import { delLocal, getLocal, setLocal } from './store';
 
+export const SPEEDS = [0.8, 1, 1.2, 1.5, 2];                  // 選べる朗読の速さ
 let meta = null, texts = new Map(), pages = new Map();
 const same = (s) => (s || '').replace(/\s+/g, ' ').trim();
 const keyOf = (book, t) => `audio:${book}:${t}`;

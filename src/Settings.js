@@ -4,7 +4,7 @@ import { englishVoices, speak } from './speech';
 import LoadNarration, { mb } from './LoadNarration';
 import LoadShelf, { sizeOf } from './LoadShelf';
 import { filesOf } from './papers';
-import { SPEEDS } from './Listen';
+import { SPEEDS } from './narration';
 
 const time = (ms) => { if (!ms) return ''; const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const Choice = ({ name, value, options, onPick }) => <div className="pick">{options.map(([v, l]) => <label key={String(v)}><input type="radio" name={name} checked={value === v} onChange={() => onPick(v)} />{l}</label>)}</div>;

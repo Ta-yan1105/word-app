@@ -2,7 +2,8 @@
 import { hash, markup, sameText, words } from './engine';
 
 export const HEAR_MODES = { q: '英語の問い', d: 'ディクテーション' };
-export const FILLS = { part: '空所だけ', all: '全文' };
+export const FILLS = { part: '空所だけ', all: '全文', pen: '全文を手書き' };
+export const FILL_UNIT = { part: 'か所', all: '語', pen: '文' };      // 結果を数える単位（手書きは自分で採点するので、文の数）
 export const hearKey = (id) => `h${hash(id)}:q`;
 export const dictKey = (it) => it.k + ':d';
 

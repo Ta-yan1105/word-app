@@ -40,6 +40,11 @@ export const SoundToggle = ({ settings, setSettings, label }) => (
   </button>
 );
 
+/** 横に並べた選択肢（くり返し・速さなど） */
+export const Seg = ({ label, options, value, onPick }) => (
+  <div className="seg2" role="group" aria-label={label}><small>{label}</small><div>{options.map(([v, l]) => <button key={String(v)} aria-pressed={v === value} onClick={() => onPick(v)}>{l}</button>)}</div></div>
+);
+
 export const Say = ({ text, settings }) => canSpeak && !settings.mute && (
   <button className="say" aria-label="読み上げる" onClick={(e) => { e.stopPropagation(); speak(text, { rate: settings.rate, voice: settings.voice }); }}>
     <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 7.5h3L10.5 4v12L6 12.5H3z" fill="currentColor" /><path d="M13 7.2a4 4 0 0 1 0 5.6M15 5a7 7 0 0 1 0 10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>

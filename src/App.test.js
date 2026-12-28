@@ -6,6 +6,7 @@ import { buildHears, gradeOf, holesOf, namesIn, scoreOf } from './hearing';
 import { clipFor, clipsOf, parseTiming, runsOf, setNarration, tracksOf, unitsOf, voicedPages } from './narration';
 import { filesOf, importShelf, standalone } from './papers';
 import * as store from './store';
+import { LINE, bottomOf, rowsFor, touches, widthOf } from './ink';
 import { VOLUMES, buildPassages, countOf, makeChoice, makeCloze, pickOpen, proofOf } from './reading';
 
 const entry = {
@@ -256,4 +257,13 @@ test('分析ページは、ハブのほかのファイルを読む行を外し�
 test('続けて流すとき、各文の始まりがわかる', () => {
   const c = (t, from, to) => ({ t, from, to });
   expect(runsOf([c(1, 2, 6), c(1, 6.5, 9), c(1, 20, 22), c(2, 0.5, 2.5)])).toEqual({ runs: [c(1, 2, 9), c(1, 20, 22), c(2, 0.5, 2.5)], starts: [0, 4.5, 7, 9] });
+});
+
+/* 手書き */
+test('手書き：行数・太さ・消しゴムの当たり', () => {
+  expect([rowsFor('', 600), rowsFor('a'.repeat(100), 600), rowsFor('a'.repeat(900), 600), rowsFor('ab', 335)]).toEqual([4, 5, 9, 3]);
+  expect(widthOf('pen', 1)).toBeGreaterThan(widthOf('pen', 0.1)); expect(widthOf('touch', 0)).toBe(widthOf('mouse', 0.5));
+  const s = { p: [[0, 0, 2], [100, 0, 2]] };
+  expect([touches(s, 50, 8, 12), touches(s, 50, 20, 12), touches({ p: [[5, 5, 2]] }, 10, 5, 12)]).toEqual([true, false, true]);
+  expect(bottomOf([s, { p: [[1, LINE, 2]] }])).toBe(LINE); expect(bottomOf([])).toBe(0);
 });

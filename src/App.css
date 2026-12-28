@@ -424,3 +424,22 @@ button.gap.on { background: var(--wash); border-color: var(--red); box-shadow: 0
 .loadaudio summary em { display: block; font-style: normal; font-weight: 500; font-size: 13px; line-height: 1.6; color: var(--sub); }
 .loadaudio .load { padding-bottom: 14px; border-bottom: 1px solid var(--rule); }
 .loadaudio + .pklist, .loadaudio + .small { margin-top: 18px; }
+
+/* 手書き */
+.hand { max-width: 900px; }
+.pen { margin: 16px 0 4px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pentools { display: flex; align-items: center; justify-content: flex-end; gap: 4px 6px; flex-wrap: wrap; min-height: 44px; }
+.pentools small { margin-right: auto; font-size: 13px; color: var(--sub); }
+.red-ink .pentools small { color: var(--red); font-weight: 700; }
+.pentools button { min-height: 40px; padding: 4px 12px; font-size: 13px; border: 1px solid var(--rule); border-radius: 3px; }
+.pentools [aria-pressed=true] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.pentools :disabled { opacity: .35; cursor: default; }
+.paper { border: 1px solid var(--ink); border-radius: 3px; overflow: hidden; background: repeating-linear-gradient(transparent 0 41px, var(--rule) 41px 42px, transparent 42px 56px); }
+.paper canvas { display: block; width: 100%; color: var(--ink); touch-action: none; cursor: crosshair; }
+.erasing canvas { cursor: cell; }
+.cards.hand .ask { min-height: 0; }
+.reel.left { justify-content: flex-start; margin-bottom: 4px; }
+.reel.left > div { justify-content: flex-start; }
+.reel.left [aria-pressed=true].btn { border-color: var(--red); color: var(--red); }
+.listen.hand .answer { margin-top: 16px; }
+@media (max-width: 480px) { .pentools { gap: 4px; } .pentools small { font-size: 12px; } .pentools button { padding: 4px 8px; font-size: 12px; } }

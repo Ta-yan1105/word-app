@@ -1,8 +1,8 @@
 // 書庫の音声：全文・1文ずつ流す、くり返す、速さを変える（朗読のないページは端末の声）
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { playClips, runsOf, warm } from './narration';
+import { SPEEDS, playClips, runsOf, warm } from './narration';
 import { hush, keepAwake, speak } from './speech';
-import { SPEEDS } from './Listen';
+import { Seg } from './ui';
 
 const RATES = [0.9, 1.1, 1.3, 1.5];                            // 端末の声の速さ（設定の「音声」と同じ）
 const LOOPS = [['', 'なし'], ['one', 'この文'], ['all', '全文']];
@@ -62,10 +62,6 @@ export function useReel({ id, voice, clips, rate, onBad }) {
     pace(v) { conf.current.rate = v; if (on && !clips) play(now.i, now.all); },
   };
 }
-
-const Seg = ({ label, options, value, onPick }) => (
-  <div className="seg2" role="group" aria-label={label}><small>{label}</small><div>{options.map(([v, l]) => <button key={String(v)} aria-pressed={v === value} onClick={() => onPick(v)}>{l}</button>)}</div></div>
-);
 
 /** 画面の下に、いつも出しておく操作 */
 export function Reel({ reel, count, clips, settings, setSettings, onStep }) {

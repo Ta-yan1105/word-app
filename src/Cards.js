@@ -6,13 +6,14 @@ import { Check, Picks, Range, firstPick, inRange, num, restore, status, when } f
 import { speak, hush } from './speech';
 import { Marked, Links, Say, SoundToggle } from './ui';
 import Slash from './Slash';
+import Pen, { isWriting } from './Pen';
 
 const unit = (mode) => (mode[0] === 'p' ? '語' : '文');
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 /* ---------- 選ぶ ---------- */
 const LISTMAX = 400;
-function Setup({ pages, items, state, sel, change, setRec, onStart, onClose }) {
+function Setup({ pages, items, state, settings, setSettings, sel, change, setRec, onStart, onClose }) {
   const { prog } = state, { mode } = sel, u = unit(mode), noun = u === '語' ? '語句' : '文';
   const byPage = useMemo(() => { const m = new Map(); items.forEach((it) => { if (!m.has(it.src.id)) m.set(it.src.id, []); m.get(it.src.id).push(it); }); return m; }, [items]);
   const counts = useMemo(() => new Map([...byPage].map(([id, l]) => [id, cardsOf(l, mode).length])), [byPage, mode]);
@@ -39,6 +40,7 @@ function Setup({ pages, items, state, sel, change, setRec, onStart, onClose }) {
           <h2>出す{noun}</h2>
           <Picks n={n} pick={pick} onPick={setPicked} label={`出す${noun}`} />
           <label className="check"><input type="checkbox" checked={sel.mix} onChange={(e) => change({ mix: e.target.checked })} />順番を混ぜる</label>
+          {mode[1] === 'j' && <label className="check"><input type="checkbox" checked={settings.pen} onChange={(e) => setSettings({ pen: e.target.checked })} />手書きで答える（Apple Pencil・指）</label>}
           <details className="pkg each">
             <summary><span>1{u}ずつ選ぶ</span><small>{num(out.length)} / {num(shown.length)}{u}</small></summary>
             {shown.length > LISTMAX ? <p className="small">範囲を{LISTMAX}{u}までにしぼると、1{u}ずつ選べます。</p> : (
@@ -126,7 +128,7 @@ function Run({ set, state, settings, setSettings, setRec, onCard, onDone }) {
   const [redo, setRedo] = useState(() => new Set());
   const from = useRef(Date.now()), at = useRef(0), sum = useRef({ c: 0, sec: 0 });
   const ans = useRef(null), pad = useRef(null);                // pad：答えの欄の練習（Slash.js）につながるキー操作
-  const cur = queue[0], rec = cur && state.prog[cur.key];
+  const cur = queue[0], rec = cur && state.prog[cur.key], pen = settings.pen && mode[1] === 'j';
 
   useEffect(() => { from.current = Date.now(); at.current = Date.now(); window.scrollTo(0, 0); }, [cur]);
   useEffect(() => {
@@ -175,19 +177,21 @@ function Run({ set, state, settings, setSettings, setRec, onCard, onDone }) {
 
   const { it } = cur, done = res.filter(Boolean).length, next = (g) => (g === 'again' ? 'すぐ' : when(gradeCard(rec, g, { redo: redo.has(cur.no) }).d));
   return (
-    <main className="drill cards">
+    <main className={'drill cards' + (pen ? ' hand' : '')}>
       <header><button className="plain" onClick={() => end()}>終わる</button><span className="num">{cur.no + 1} / {num(total)}{u}{res[cur.no] === 'again' && '　やり直し'}</span><span className="right"><Star rec={rec} onChange={(r) => setRec(cur.key, r)} word /><SoundToggle settings={settings} setSettings={setSettings} /></span></header>
       {total <= 60 ? <div className="seg" aria-hidden="true">{Array.from({ length: total }, (_, i) => <i key={i} className={(res[i] || '') + (i === cur.no ? ' cur' : '')} />)}</div>
         : <div className="seg bar" aria-hidden="true"><i className="good" style={{ width: `${(done / total) * 100}%` }} /></div>}
-      <section className="ask" onClick={(e) => { if (!open && !e.target.closest('button, .hints')) reveal(); }}>
+      <section className="ask" onClick={(e) => { if (!open && !pen && !e.target.closest('button, .hints')) reveal(); }}>
         <p className="src">{it.src.title.replace(/（.*$/, '')}</p>
         <Front it={it} mode={mode} open={open} ja={settings.cardJa} hint={hint} onHint={() => setHint(hint + 1)} />
         {mode === 'pj' && it.ctx && it.ctx.spans.length > 0 && !open && <button className="plain" onClick={() => setSettings({ cardJa: !settings.cardJa })}>{settings.cardJa ? '文の訳を隠す' : '文の訳も見る'}</button>}
+        {mode[1] === 'j' && !open && <button className="plain" onClick={(e) => { e.currentTarget.blur(); setSettings({ pen: !settings.pen }); }}>{pen ? '手書きをやめる' : '手書きで答える'}</button>}
       </section>
+      {pen && <Pen key={sum.current.c} red={open} text={aloud(it, mode) || it.en} label="答えを書く欄" />}
       {open && <section className="answer" aria-live="polite"><i ref={ans} className="peekline" /><Back it={it} mode={mode} settings={settings} pad={pad} /></section>}
       <div className="dock">
-        {open ? <div className="three">{[['again', 'もう一度'], ['good', 'できた'], ['easy', '余裕']].map(([g, l]) => <button key={g} className={'btn ' + (g === 'good' ? 'solid' : g)} onClick={() => answer(g)}>{l}<small>{next(g)}</small></button>)}</div>
-          : <button className="btn solid" onClick={reveal}>答えを見る</button>}
+        {open ? <div className="three">{[['again', 'もう一度'], ['good', 'できた'], ['easy', '余裕']].map(([g, l]) => <button key={g} className={'btn ' + (g === 'good' ? 'solid' : g)} onClick={() => { if (!isWriting()) answer(g); }}>{l}<small>{next(g)}</small></button>)}</div>
+          : <button className="btn solid" onClick={() => { if (!isWriting()) reveal(); }}>{pen ? '書けたら答えを見る' : '答えを見る'}</button>}
       </div>
     </main>
   );
@@ -218,5 +222,5 @@ export default function Cards({ pages, items, state, settings, setSettings, setR
   const start = (s) => { hush(); setOut(null); setSet({ ...s, id: Date.now(), cards: sel.mix ? shuffle([...s.cards]) : s.cards }); };
   if (set && out) return <Done set={set} out={out} state={state} onAgain={(cards) => start({ ...set, cards })} onSetup={() => { setSet(null); setOut(null); window.scrollTo(0, 0); }} onClose={onClose} />;
   if (set) return <Run key={set.id} set={set} state={state} settings={settings} setSettings={setSettings} setRec={setRec} onCard={(key, rec, r) => onAnswer({ it: { k: key }, fmt: 'card' }, rec, r)} onDone={(o) => { if (!o.c) { setSet(null); return; } setOut(o); onEnd({ c: o.c, sec: o.sec, k: 0, fk: 0 }); window.scrollTo(0, 0); }} />;
-  return <Setup pages={pages} items={items} state={state} sel={sel} change={(p) => setSettings({ card: { ...sel, ...p } })} setRec={setRec} onStart={start} onClose={onClose} />;
+  return <Setup pages={pages} items={items} state={state} settings={settings} setSettings={setSettings} sel={sel} change={(p) => setSettings({ card: { ...sel, ...p } })} setRec={setRec} onStart={start} onClose={onClose} />;
 }
