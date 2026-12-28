@@ -7,6 +7,7 @@ import { setSound } from './speech';
 import { mins, SoundToggle } from './ui';
 import { buildPages, labelOf } from './range';
 import { buildPassages } from './reading';
+import { linkSettings, parseLink } from './link';
 import Cards from './Cards';
 import Reader from './Reader';
 import Training from './Training';
@@ -29,6 +30,7 @@ export default function App() {
   const [message, setMessage] = useState(null);
   const [tab, setTab] = useState('home');
   const [run, setRun] = useState(null);                       // { kind: 'cards' | 'read' | 'drill' | 'talk' | 'drive', ... }
+  const [link, setLink] = useState(() => parseLink(window.location.hash));   // ハブの分析ページから来たときの行き先
   const now = useRef(null), dev = useRef(deviceId()), who = useRef(null), busy = useRef(false);
 
   const update = useCallback((fn) => { now.current = fn(now.current); setState(now.current); setLocal('state', now.current).catch(() => setMessage({ bad: true, text: 'この端末に進捗を保存できませんでした。空き容量を確認してください。' })); }, []);
@@ -58,10 +60,15 @@ export default function App() {
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
       off = await watchUser((u) => { who.current = u; setUser(u); if (u) syncNow(); });
     })().catch(() => setReady(true));
-    const vis = () => { if (!document.hidden) syncNow(); };
+    // 戻ってきたら、ほかのタブで進めた分を先に取り込む（古い進捗で上書きしないように）
+    const vis = async () => {
+      if (document.hidden || !now.current) return;
+      try { const s = await loadState(); update((m) => mergeState(m, s)); } catch (e) { /* 読めなくても、この画面の分で続ける */ }
+      syncNow();
+    };
     document.addEventListener('visibilitychange', vis);
     return () => { off(); document.removeEventListener('visibilitychange', vis); };
-  }, [syncNow]);
+  }, [syncNow, update]);
 
   /* 教材 */
   const onFiles = async (files) => {
@@ -87,6 +94,21 @@ export default function App() {
   const active = useMemo(() => items.filter((it) => !settings.off.includes(it.src.book)), [items, settings.off]);
   const activeTalks = useMemo(() => talks.filter((t) => !settings.off.includes(t.src.book)), [talks, settings.off]);
 
+  /* ハブの分析ページから来たら、そのページを選んだ状態で開く。教材がまだなら、読み込んだあとに開く */
+  useEffect(() => {
+    const go = () => { const l = parseLink(window.location.hash); if (l) setLink(l); };
+    window.addEventListener('hashchange', go);
+    return () => window.removeEventListener('hashchange', go);
+  }, []);
+  useEffect(() => {
+    if (!link || !ready) return;
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    if (!catalog) return;
+    const patch = linkSettings(link, { pages, passages, settings });
+    if (patch) { setSettings(patch); setMessage(null); setRun({ kind: link.kind, at: Date.now(), linked: true }); setLink(null); window.scrollTo(0, 0); }
+    else { setRun(null); setTab('settings'); setMessage({ bad: true, text: 'このページは、まだ REDLINE に入っていません。「教材を読み込み直す」から2つのファイルを選ぶと、続けて問題が開きます。' }); }
+  }, [link, ready, catalog, pages, passages]);                 // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!ready || !state) return null;
 
   /* 訓練の記録 */
@@ -102,11 +124,11 @@ export default function App() {
 
   if (run) {
     const common = { state, settings, setSettings, onAnswer, onEnd, onClose: close };
-    if (run.kind === 'cards') return <Cards pages={pages} items={items} {...common} setRec={setRec} />;
-    if (run.kind === 'read') return <Reader pages={pages} passages={passages} {...common} onPage={onPage} />;
+    if (run.kind === 'cards') return <Cards key={run.at} pages={pages} items={items} {...common} setRec={setRec} />;
+    if (run.kind === 'read') return <Reader key={run.at} pages={pages} passages={passages} {...common} onPage={onPage} />;
     if (run.kind === 'talk') return <Talk talks={activeTalks} {...common} />;
     if (run.kind === 'drive') return <Drive items={active} {...common} onHeard={(sec) => update((s) => ({ ...s, log: addLog(s.log, dev.current, { sec, judged: false }) }))} />;
-    return <Training pages={pages} items={active} {...common} />;
+    return <Training key={run.at} pages={pages} items={run.linked ? items : active} {...common} />;
   }
 
   const onExport = () => {

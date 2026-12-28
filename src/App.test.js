@@ -1,6 +1,7 @@
 // 訓練エンジンの確認（npm test）
 import { DRILL_PICKS, addLog, buildItems, buildTalks, cardDue, cardNew, cardWeak, cardsOf, createSession, dayOf, emptyState, formatFor, formatsOf, gapped, grade, gradeCard, isDue, isWeak, markup, mergeState, nextPace, parseHubFile, sameText, segments, sumLog } from './engine';
 import { booksOf, buildPages, groupsOf, labelOf } from './range';
+import { linkSettings, parseLink } from './link';
 import { VOLUMES, buildPassages, countOf, makeChoice, makeCloze, pickOpen, proofOf } from './reading';
 
 const entry = {
@@ -186,4 +187,14 @@ test('自分の言葉で答える問いは、このページで読み終わる�
   const p = { id: 'b', open: [{ id: 1, ids: ['a', 'b', 'c'] }, { id: 2, ids: ['a', 'b'] }] };
   for (let k = 0; k < 20; k++) expect(pickOpen(p).id).toBe(2);
   expect(pickOpen({ id: 'a', open: [{ id: 3, ids: ['a', 'c'] }] }).id).toBe(3);
+});
+test('ハブの分析ページから、そのページだけを選んで開ける', () => {
+  expect(parseLink('#cards=make-it-stick-p25')).toEqual({ kind: 'cards', id: 'make-it-stick-p25' });
+  expect(parseLink('#classic')).toBe(null); expect(parseLink('')).toBe(null); expect(parseLink('#read=%')).toBe(null);
+  const pages = books.map((p) => ({ id: p.id, book: p.book })), sel = { mode: 'c', date: '2026-01', book: 'x', ids: ['zz'], vol: 3 }, at = { pages, passages: books, settings: { card: { mode: 'sj', date: '', book: null, ids: [], mix: true }, read: sel, drill: { form: 'mix', date: '', book: '', ids: [] } } };
+  expect(linkSettings({ kind: 'cards', id: 'a' }, at)).toEqual({ card: { mode: 'sj', date: '', book: books[0].book, ids: ['a'], mix: true } });
+  expect(linkSettings({ kind: 'read', id: 'a' }, at).read).toMatchObject({ mode: 'c', ids: ['a'], date: '', vol: 3 });
+  const bare = [{ ...books[0], mc: [], open: [] }];
+  expect(linkSettings({ kind: 'read', id: 'a' }, { ...at, passages: bare }).read.mode).toBe('b');
+  expect(linkSettings({ kind: 'drill', id: 'ない' }, at)).toBe(null);
 });
