@@ -10,7 +10,7 @@ import { keepAwake } from './speech';
 import { RedPen, sourceOf } from './ui';
 import LoadNarration from './LoadNarration';
 
-export const SPEEDS = [0.8, 1, 1.2, 1.4];
+export const SPEEDS = [0.8, 1, 1.2, 1.5, 2];
 const SIZES = [5, 10, 0];
 const Row = ({ label, options, value, onPick }) => (
   <section className="volume"><h2>{label}</h2><div className="modes line" role="group" aria-label={label}>{options.map(([v, l]) => <button key={String(v)} aria-pressed={value === v} onClick={() => onPick(v)}>{l}</button>)}</div></section>

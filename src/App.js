@@ -135,7 +135,7 @@ export default function App() {
   };
   const close = () => { setRun(null); window.scrollTo(0, 0); };
   const files = filesOf(catalog), onShelfHas = (id) => !!shelf && files.get(id) in shelf.sizes;
-  const openPaper = (id) => { setPaper(id); setTab('shelf'); setMessage(null); const p = pages.find((x) => x.id === id); setSettings({ shelf: { book: p ? p.book : '', last: id } }); };
+  const openPaper = (id) => { setPaper(id); setTab('shelf'); setMessage(null); const p = pages.find((x) => x.id === id); setSettings({ shelf: { ...settings.shelf, book: p ? p.book : '', last: id } }); };
 
   if (run) {
     const common = { state, settings, setSettings, onAnswer, onEnd, onClose: close };

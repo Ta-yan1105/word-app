@@ -84,6 +84,7 @@ export function dress(win, { voiced = 0, onPlay, onPage, onApp, onScroll }) {
     if (text) new win.MutationObserver(paint).observe(text, { childList: true });   // 原文・訳のタブを切り替えると書き直されるので、色を付け直す
   }
   return {
+    ok: real,
     /** 流れている文に色を付ける。follow なら、画面の外に出たときに追いかける */
     mark(i, follow) {
       if (!real) return;

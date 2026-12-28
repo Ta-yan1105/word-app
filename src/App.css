@@ -402,17 +402,25 @@ button.gap.on { background: var(--wash); border-color: var(--red); box-shadow: 0
 .solve > div button { display: grid; text-align: left; padding: 12px 16px; }
 .solve > div button + button { border-top: 1px solid var(--rule); }
 .solve span { font-size: 13px; color: var(--sub); }
-.sheet iframe { width: 100%; height: 100%; border: 0; display: block; background: #fcfbf9; }
+.sheet .frame { position: relative; min-height: 0; overflow: hidden; background: #fcfbf9; }
+.sheet iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .sheet > footer { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--rule); }
-.reel { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+.reel { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 28px; }
+.reel > div { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.reel > div + div { gap: 8px 20px; flex-wrap: wrap; }
 .reel .btn { min-height: 44px; padding: 6px 14px; font-size: 14px; }
-.reel .solid { min-width: 84px; }
-.reel :disabled { opacity: .35; cursor: default; }
-.reel label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--sub); }
-.reel select { min-height: 44px; font-size: 16px; color: var(--ink); border: 1px solid var(--rule); border-radius: 3px; background: var(--paper); }
+.reel .solid { min-width: 104px; }
+.reel .btn:disabled { opacity: .35; cursor: default; }
+.reel small { font-size: 12px; color: var(--sub); white-space: nowrap; }
+.reel .num { min-width: 5.2em; text-align: right; }
+.seg2 { display: flex; align-items: center; gap: 8px; }
+.seg2 > div { display: flex; border: 1px solid var(--ink); border-radius: 3px; overflow: hidden; }
+.seg2 button { min-width: 40px; min-height: 40px; padding: 4px 9px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.seg2 button + button { border-left: 1px solid var(--rule); }
+.seg2 [aria-pressed=true] { background: var(--ink); color: var(--paper); font-weight: 700; }
+@media (max-width: 480px) { .reel .btn { padding: 6px 10px; } .reel > div + div { gap: 8px; } .seg2 { gap: 0; } .seg2 small { display: none; } .seg2 button { min-width: 33px; min-height: 38px; padding: 4px 5px; font-size: 12px; } .seg2[aria-label=くり返し] button:first-child::before { content: 'くり返し'; } }
 @media (max-width: 430px) { .sheet > header p { margin: 0 4px; font-size: 13px; } .turn { width: 34px; } }
 .loadaudio { margin-top: 14px; border-top: 1px solid var(--rule); }
 .loadaudio summary em { display: block; font-style: normal; font-weight: 500; font-size: 13px; line-height: 1.6; color: var(--sub); }
 .loadaudio .load { padding-bottom: 14px; border-bottom: 1px solid var(--rule); }
 .loadaudio + .pklist, .loadaudio + .small { margin-top: 18px; }
-.who { text-align: center; margin-top: 6px; }
