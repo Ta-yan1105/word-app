@@ -9,6 +9,8 @@ import Points from './Points';
 import { Redline, Say, SoundToggle } from './ui';
 
 const PASS = 0.9;                                              // 9割できたらページはクリア
+const took = (sec) => { const s = Math.max(1, Math.round(sec)), m = Math.floor(s / 60); return m ? `${m}分${s % 60 ? `${s % 60}秒` : ''}` : `${s}秒`; };   // かかった時間（3分25秒）
+const readSec = (log) => log.reduce((a, x) => a + (x.reading ? x.sec : 0), 0);   // 本文を読んでいた秒数（問いに答えた時間は入れない）
 const span = (a) => { const lo = Math.min(...a), hi = Math.max(...a); return lo === hi ? lo : `${lo}〜${hi}`; };
 
 /* ---------- 選ぶ ---------- */
@@ -90,7 +92,7 @@ function Content({ p, passages, settings, setSettings, last, hold, onDone }) {
         <div>{at < 0 && <Redline line={p.words * 0.3} />}<Text sents={p.sents} hot={hot} open={end} settings={settings} />{end && <p className="small">文に触れると、訳が出ます。</p>}</div>
         {q && (
           <section className="panel" ref={panel}>
-            {wpm > 0 && at === 0 && !done && <p className="small">{p.words}語を1分あたり{wpm}語で読みました。</p>}
+            {at === 0 && !done && <p className="small">{p.words}語を{took(readSec(log))}で読みました。{wpm > 0 && `1分あたり${wpm}語の速さです。`}</p>}
             <p className="task">{q.open ? `自分の言葉で答える（${q.type}）` : `内容の問い ${at + 1}`}</p>
             <p className="en ask-en" lang="en">{q.q}</p>
             {q.open ? (
@@ -180,7 +182,7 @@ export default function Reader({ pages, passages, state, settings, setSettings, 
     (r.blanks || []).forEach(({ b, ok }) => { if (b.key && !ok) recs[b.key + ':j'] = gradeCard(state.prog[b.key + ':j'], 'again'); });   // 間違えた重要語句は、一問一答の日→英の苦手に入る
     onPage(recs, r.log);
     total.current = { c: total.current.c + asked.length, sec: total.current.sec + r.log.reduce((a, x) => a + x.sec, 0) };
-    const line = { p, hit, n: asked.length, wpm: r.wpm, miss: (r.blanks || []).filter((x) => !x.ok && x.b.key).map((x) => x.b) };
+    const line = { p, hit, n: asked.length, wpm: r.wpm, sec: readSec(r.log), miss: (r.blanks || []).filter((x) => !x.ok && x.b.key).map((x) => x.b) };
     setOut((o) => [...o, line]);
   };
   const close = (all) => { onEnd({ ...total.current, k: 0, fk: 0 }); total.current = { c: 0, sec: 0 }; setOver(all ? 'all' : 'mid'); };
@@ -207,11 +209,11 @@ export default function Reader({ pages, passages, state, settings, setSettings, 
 }
 
 function Done({ out, mode, more, prog, onNext, onSetup, onClose }) {
-  const unit = mode === 'b' ? 'か所' : '問', hit = out.reduce((a, x) => a + x.hit, 0), n = out.reduce((a, x) => a + x.n, 0), w = out.filter((x) => x.wpm).map((x) => x.wpm), miss = out.flatMap((x) => x.miss).filter((b, i, a) => a.findIndex((y) => y.key === b.key) === i);
+  const unit = mode === 'b' ? 'か所' : '問', hit = out.reduce((a, x) => a + x.hit, 0), n = out.reduce((a, x) => a + x.n, 0), w = out.filter((x) => x.wpm).map((x) => x.wpm), sec = out.reduce((a, x) => a + x.sec, 0), miss = out.flatMap((x) => x.miss).filter((b, i, a) => a.findIndex((y) => y.key === b.key) === i);
   return (
     <main className="page result">
       <h1>{n}{unit}中 {hit}{unit} 正解</h1>
-      {w.length > 0 && <p className="lead">読む速さは、1分あたり平均{Math.round(w.reduce((a, b) => a + b, 0) / w.length)}語でした。</p>}
+      {sec > 0 && <p className="lead">本文を読むのに{out.length > 1 && `${out.length}ページで`}{took(sec)}かかりました。{w.length > 0 && `読む速さは、1分あたり${w.length > 1 ? '平均' : ''}${Math.round(w.reduce((a, b) => a + b, 0) / w.length)}語でした。`}</p>}
       <ul className="rows">{out.map((x, i) => { const r = prog[readKey(x.p, mode)]; return <li key={i} className="row"><div><p>{pageName(x.p)}</p><p className="src">{(x.p.title.match(/（(.*)）/) || [])[1]}</p></div><span>{x.hit === x.n ? <b>全問正解</b> : <b className={x.hit >= x.n * PASS ? '' : 'red'}>{x.n}{unit}中{x.hit}{unit}</b>}{r && (when(r.d) === '今日' ? '今日もう一度' : `次は${when(r.d)}`)}</span></li>; })}</ul>
       {miss.length > 0 && <><h2>埋められなかった語句</h2><p className="small">一問一答の「日→英」の苦手に入れました。</p><ul className="rows">{miss.map((b) => <li key={b.key} className="row"><div><p className="en" lang="en">{b.en}</p><p className="ja">{b.ja}</p></div></li>)}</ul></>}
       <div className="stack">
