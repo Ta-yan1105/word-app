@@ -11,6 +11,7 @@ import { linkSettings, parseLink } from './link';
 import { buildHears } from './hearing';
 import { clipFor, clipsOf, removeNarration, setNarration, voicedPages } from './narration';
 import { filesOf, removeShelf } from './papers';
+import { askable } from './ask';
 import Cards from './Cards';
 import Reader from './Reader';
 import Training from './Training';
@@ -29,6 +30,7 @@ export default function App() {
   const [material, setMaterial] = useState(null);             // { catalog, concepts, at }
   const [state, setState] = useState(null);                   // 進捗・記録・自分で足した語句
   const [narration, setNarr] = useState(null);                // 朗読（{ timing, have, size, at }）。音声そのものは IndexedDB にある
+  const [ask, setAsk] = useState(null);                       // 書庫で、4択の問いにするページを選んでいるとき（id の並び）
   const [shelf, setShelf] = useState(null);                   // 書庫（{ sizes, at }）。分析ページそのものは IndexedDB にある
   const [paper, setPaper] = useState('');                     // 書庫で開いているページの id。問題を解いたあと、ここに戻る
   const spot = useRef(null);                                  // そのページの、読んでいた位置
@@ -150,7 +152,7 @@ export default function App() {
   if (paper && onShelfHas(paper)) {
     const kinds = [items.some((it) => it.src.id === paper) && 'cards', passages.some((x) => x.id === paper) && 'read', !settings.mute && hears.has(paper) && 'hear', 'drill'].filter(Boolean);
     const lines = ((catalog.find((e) => e.id === paper) || {}).cards || []).filter((c) => c.t === 'sentence');
-    return <Page id={paper} lines={lines} {...{ spot, pages, catalog, shelf, kinds, settings, setSettings }} clips={voiced.size ? clipsOf(paper) : null} onOpen={openPaper} onClose={() => setPaper('')} onStart={(kind) => setLink({ kind, id: paper })} />;
+    return <Page id={paper} lines={lines} {...{ spot, pages, catalog, shelf, kinds, settings, setSettings }} clips={voiced.size ? clipsOf(paper) : null} onOpen={openPaper} onClose={() => setPaper('')} onStart={(kind) => setLink({ kind, id: paper })} onAsk={askable(catalog).has(paper) ? () => { setAsk([paper]); setPaper(''); } : null} />;
   }
 
   const onExport = () => {
@@ -164,14 +166,14 @@ export default function App() {
   return (
     <>
       {tab === 'home' && <Home {...{ pages, items: active, talks: activeTalks, state, settings, setSettings, material, onFiles, message, setRun }} />}
-      {tab === 'shelf' && <Shelf {...{ pages, catalog, shelf, material, onFiles, message, settings, setSettings, narration }} onNarration={setNarr} onShelf={setShelf} onOpen={openPaper} />}
+      {tab === 'shelf' && <Shelf {...{ pages, catalog, shelf, material, onFiles, message, settings, setSettings, narration, ask, setAsk }} onNarration={setNarr} onShelf={setShelf} onOpen={openPaper} />}
       {tab === 'browse' && <Browse onPaper={(id) => (onShelfHas(id) ? () => openPaper(id) : null)} items={items} state={state} settings={settings} setRec={setRec} setMine={(m) => update((s) => ({ ...s, my: [...s.my.filter((x) => x.k !== m.k), m] }))} />}
       {tab === 'records' && <Records items={items} state={state} />}
       {tab === 'settings' && <Settings {...{ material, books, settings, setSettings, onFiles, message, user, syncInfo, onSync: syncNow, onExport, onImport, deckCount: decks.length, narration, shelf }}
         onShelf={setShelf} onDropShelf={async () => { await removeShelf(shelf); setShelf(null); }}
         onNarration={setNarr} onDropNarration={async () => { await removeNarration(); setNarr(null); }}
         onSignIn={() => signIn().catch((e) => { if (e.code !== 'auth/popup-closed-by-user') setSyncInfo({ state: 'error', at: 0, text: `ログインできませんでした（${e.code || e.message}）。` }); })} onSignOut={signOut} />}
-      <nav className="tabs">{TABS.map(([k, l]) => <button key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => { setTab(k); setMessage(null); window.scrollTo(0, 0); }}>{l}</button>)}</nav>
+      <nav className="tabs">{TABS.map(([k, l]) => <button key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => { setTab(k); setMessage(null); setAsk(null); window.scrollTo(0, 0); }}>{l}</button>)}</nav>
     </>
   );
 }

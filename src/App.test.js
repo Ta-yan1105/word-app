@@ -5,6 +5,7 @@ import { linkSettings, parseLink } from './link';
 import { buildHears, gradeOf, holesOf, namesIn, scoreOf } from './hearing';
 import { clipFor, clipsOf, parseTiming, runsOf, setNarration, tracksOf, unitsOf, voicedPages } from './narration';
 import { filesOf, importShelf, standalone } from './papers';
+import { askLink, askText, askable } from './ask';
 import * as store from './store';
 import { LINE, bottomOf, rowsFor, touches, widthOf } from './ink';
 import { VOLUMES, buildPassages, countOf, makeChoice, makeCloze, pickOpen, proofOf } from './reading';
@@ -236,6 +237,14 @@ test('朗読のある語句は、総合訓練の聞き取りで、本文の文�
   const it = { ...buildItems([spoken]).find((x) => x.type === 'phrase'), voiced: true };
   expect(formatsOf(it)).toContain('listen'); expect(answerOf(it, 'listen')).toBe('grant'); expect(heardOf(it)).toBe(spoken.cards[0].en); expect(lineFor(it, 'listen', 'type')).toBeGreaterThan(4);
   expect(formatsOf({ ...it, voiced: undefined })).not.toContain('listen');
+});
+
+/* 4択の問い */
+test('4択の問いには、ページの通し番号と、ハブと同じ形の英文を渡す。歌は出さない', () => {
+  const cat = [{ ...entry, seq: 94 }, { ...entry, id: 'x-p2', title: 'Book p.2（次）', page: 2, seq: 95 }, { ...entry, id: 'song', kind: 'material', seq: 3 }], list = buildPages(cat).slice(0, 2);
+  expect([...askable(cat)]).toEqual(['x-p1', 'x-p2']);
+  expect(askLink(list, 36)).toMatch(/^https:\/\/claude\.ai\/artifact\/\w+#q-94-95-t10$/);
+  expect(askText('Book p.1〜2', list, cat)).toBe('【4択】Book p.1〜2\n\n■ p.1\n[1] ' + entry.cards[0].en + '\n\n■ p.2\n[1] ' + entry.cards[0].en);
 });
 
 /* 書庫 */
