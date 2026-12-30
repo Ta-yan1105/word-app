@@ -28,7 +28,7 @@ export default function Shelf({ pages, catalog, shelf, onShelf, material, onFile
   useEffect(() => { if (mark.current) mark.current.scrollIntoView({ block: 'center' }); }, []);   // 読んでいたページの所から始める
 
   if (!material) return <main className="page"><h1>書庫</h1><p className="lead">ハブの分析ページを、この端末で読めるようにします。先に教材を読み込みます。</p><LoadMaterial material={material} onFiles={onFiles} message={message} first /></main>;
-  if (!shelf) return <main className="page"><h1>書庫</h1><p className="lead">ハブの分析ページを、この端末で読めるようにします。</p><LoadShelf catalog={catalog} shelf={shelf} onLoaded={onShelf} first /></main>;
+  if (!shelf && !ask) return <main className="page"><h1>書庫</h1><p className="lead">ハブの分析ページを、この端末で読めるようにします。</p><LoadShelf catalog={catalog} shelf={shelf} onLoaded={onShelf} first /></main>;
 
   const lack = all.filter((p) => !has(p.id)).length, silent = narration ? tracksOf(narration.timing).length - narration.have.length : -1;   // silent: 足りない朗読の数。-1 はまだ読み込んでいない
   const can = askable(catalog), chosen = ask ? ordered(all.filter((p) => ask.includes(p.id))) : [];
@@ -41,7 +41,7 @@ export default function Shelf({ pages, catalog, shelf, onShelf, material, onFile
       {!has(p.id) ? <small>未読み込み</small> : p.id === sel.last && <small>前回</small>}
     </button>
   ));
-  const groups = groupsOf(list), shelves = booksOf(all), pick = (b) => { setSettings({ shelf: { ...sel, book: b } }); if (ask) setAsk(b ? [] : null); window.scrollTo(0, 0); };
+  const groups = groupsOf(list), shelves = booksOf(all), pick = (b) => { setSettings({ shelf: { ...sel, book: b } }); if (ask) setAsk([]); window.scrollTo(0, 0); };
   return (
     <main className="page shelf">
       <div className="head"><h1>書庫</h1><SoundToggle settings={settings} setSettings={setSettings} label /></div>
@@ -53,15 +53,15 @@ export default function Shelf({ pages, catalog, shelf, onShelf, material, onFile
         </select></label>
         {!ask && <label>探す<input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="題名・英語・日本語" autoCapitalize="off" autoComplete="off" /></label>}
       </div>
-      {book && !ask && !key && list.some((p) => can.has(p.id)) && <button className="btn wide askin" onClick={() => setAsk(sel.last && can.has(sel.last) && list.some((p) => p.id === sel.last) ? [sel.last] : [])}>4択で確かめる<small>選んだページの問いを、その場で Claude が作ります</small></button>}
-      {ask && <p className="lead asklead">問いにするページを選びます。2〜4ページがちょうどよい量です（{ASK_MAX}ページまで）。</p>}
+      {!ask && !key && list.some((p) => can.has(p.id)) && <button className="btn wide askin" onClick={() => setAsk(sel.last && can.has(sel.last) && list.some((p) => p.id === sel.last) ? [sel.last] : [])}>4択で確かめる<small>選んだページの問いを、その場で Claude が作ります</small></button>}
+      {ask && <p className="lead asklead">{book ? `問いにするページを選びます。2〜4ページがちょうどよい量です（${ASK_MAX}ページまで）。` : '問いを作る本を選びます。'}</p>}
       {silent !== 0 && !settings.mute && !ask && (
         <details className="pkg loadaudio">
           <summary><span>{silent > 0 ? `朗読が${silent}トラック足りません` : '朗読はまだ入っていません'}<em>{silent > 0 ? '読み込み直すと、足りない分が入ります' : '開いて読み込むと、朗読のある本は人の声で流れます。今は端末の声で読みます'}</em></span></summary>
           <LoadNarration narration={narration} onLoaded={onNarration} />
         </details>
       )}
-      {lack > 0 && <p className="small red">{lack}ページの分析が入っていません。設定の「書庫」から読み込み直してください。</p>}
+      {lack > 0 && !ask && <p className="small red">{lack}ページの分析が入っていません。設定の「書庫」から読み込み直してください。</p>}
       {key ? (
         <><p className="small">{hits.length}ページ{hits.length > 60 && '（先頭の60ページ）'}</p><div className="pklist">{hits.slice(0, 60).map((h) => row(h.p, h.c, !book))}</div></>
       ) : !book && shelves.length > 1 ? (
@@ -78,7 +78,7 @@ export default function Shelf({ pages, catalog, shelf, onShelf, material, onFile
       )}
       {ask && (
         <div className="askbar">
-          <p>{chosen.length ? labelOf(chosen, all) : 'ページを選んでください'}</p>
+          <p>{chosen.length ? labelOf(chosen, all) : book ? 'ページを選んでください' : '本を選んでください'}</p>
           <button className="btn" onClick={() => setAsk(null)}>やめる</button>
           <a className="btn solid" href={askLink(chosen)} target="_blank" rel="noopener noreferrer" aria-disabled={!chosen.length} onClick={(e) => {
             if (!chosen.length) { e.preventDefault(); return; }

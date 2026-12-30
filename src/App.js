@@ -165,7 +165,7 @@ export default function App() {
 
   return (
     <>
-      {tab === 'home' && <Home {...{ pages, items: active, talks: activeTalks, state, settings, setSettings, material, onFiles, message, setRun }} />}
+      {tab === 'home' && <Home {...{ pages, items: active, talks: activeTalks, state, settings, setSettings, material, onFiles, message, setRun }} onAsk={() => { setAsk([]); setTab('shelf'); window.scrollTo(0, 0); }} />}
       {tab === 'shelf' && <Shelf {...{ pages, catalog, shelf, material, onFiles, message, settings, setSettings, narration, ask, setAsk }} onNarration={setNarr} onShelf={setShelf} onOpen={openPaper} />}
       {tab === 'browse' && <Browse onPaper={(id) => (onShelfHas(id) ? () => openPaper(id) : null)} items={items} state={state} settings={settings} setRec={setRec} setMine={(m) => update((s) => ({ ...s, my: [...s.my.filter((x) => x.k !== m.k), m] }))} />}
       {tab === 'records' && <Records items={items} state={state} />}
@@ -178,7 +178,7 @@ export default function App() {
   );
 }
 
-function Home({ pages, items, talks, state, settings, setSettings, material, onFiles, message, setRun }) {
+function Home({ pages, items, talks, state, settings, setSettings, material, onFiles, message, setRun, onAsk }) {
   const day = dayOf(), p = dayParts(day), { prog, log } = state;
   const due = items.filter((it) => formatsOf(it).length && isDue(prog[it.k])).length;
   const today = sumLog(log, day, day);
@@ -196,6 +196,7 @@ function Home({ pages, items, talks, state, settings, setSettings, material, onF
             {material && <button className="quiz alt" onClick={() => setRun({ kind: 'hear' })}><b>聞き取り</b><span>朗読を聞いて、英語の問いに答える・書き取る</span>{last(settings.hear)}</button>}
             <button className="quiz alt" onClick={() => setRun({ kind: 'drill' })}><b>総合訓練</b><span>空所・英作・組み立てを混ぜて、時間を決めて解く</span>{last(settings.drill, due ? `復習が${due}問` : '')}</button>
             <ul className="menu">
+              {material && <li><button onClick={onAsk}>4択で確かめる<span>読んだページの問いを、その場で作る</span></button></li>}
               {talks.length > 0 && <li><button onClick={() => setRun({ kind: 'talk' })}>話す<span>要約と問い {talks.length}問</span></button></li>}
               {!settings.mute && <li><button onClick={() => setRun({ kind: 'drive' })}>耳だけ<span>画面を見ずに練習する</span></button></li>}
             </ul>
