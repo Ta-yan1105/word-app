@@ -55,7 +55,7 @@ export default function Shelf({ pages, catalog, shelf, onShelf, material, onFile
         </select></label>
         {!ask && <label>探す<input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="題名・英語・日本語" autoCapitalize="off" autoComplete="off" /></label>}
       </div>
-      {!ask && !key && <button className="btn wide askin" onClick={() => setAsk(sel.last && list.some((p) => p.id === sel.last) ? [sel.last] : [])}>ページを選んで、問題を設定する<small>4択・一問一答・読解・聞き取り・総合訓練を、ここから始めます</small></button>}
+      {!ask && !key && <button className="btn wide askin" onClick={() => setAsk(sel.last && list.some((p) => p.id === sel.last) ? [sel.last] : [])}>ページを選んで、問題を設定する<small>4択・一問一答・読解・聞き取り・話す・総合訓練を、ここから始めます</small></button>}
       {ask && <p className="lead asklead">{book ? 'ページにチェックを入れて、下で問題を設定します。チェックがなければ、この本すべてです。' : '本を選びます。'}</p>}
       {silent !== 0 && !settings.mute && !ask && (
         <details className="pkg loadaudio">
@@ -84,7 +84,7 @@ export default function Shelf({ pages, catalog, shelf, onShelf, material, onFile
 }
 
 /* ---------- 1ページを読む ---------- */
-const KINDS = { cards: ['一問一答', '本文の文で、語句を1つずつ'], read: ['読解', '内容の問いと穴埋め'], hear: ['聞き取り', '朗読を聞いて、英語の問いと書き取り'], drill: ['総合訓練', '穴埋め・英作・聞き取りを混ぜて'] };
+const KINDS = { cards: ['一問一答', '本文の文で、語句を1つずつ'], read: ['読解', '内容の問いと穴埋め'], hear: ['聞き取り', '朗読を聞いて、英語の問いと書き取り'], talk: ['話す', '要約と、理解を問う質問に英語で答える'], drill: ['総合訓練', '穴埋め・英作・聞き取りを混ぜて'] };
 
 /** spot: 読んでいた位置（{ id, y }）。問題から戻ったときに同じ所を見せる／clips: 朗読のある文／lines: 朗読がないページの文（端末の声で読む） */
 export function Page({ id, spot, pages, catalog, shelf, clips, lines, kinds, settings, setSettings, onOpen, onClose, onStart, onAsk }) {

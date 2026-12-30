@@ -1,9 +1,14 @@
-// 話す：要約（手がかりの語だけを見て60秒）と、理解を問う質問への即答
-import { useEffect, useRef, useState } from 'react';
-import { grade, isDue, isFresh, wordCount } from './engine';
+// 話す：範囲を選び、要約（手がかりの語だけを見て）と、理解を問う質問に、英語で答える
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { DRILL_PICKS, PICKS, grade, isDue, isFresh, wordCount } from './engine';
+import { labelOf, ordered } from './range';
+import { TALK_MODES, talksFor } from './talks';
+import { Picks, Range, firstPick, inRange, num, restore, useGo } from './PagePicker';
 import { hush, dictate, canDictate, record, canRecord, keepAwake } from './speech';
 import { Redline, Say, clock } from './ui';
 
+const RECS = () => [['none', '残さない'], ...(canRecord ? [['audio', '録音']] : []), ...(canDictate ? [['text', '文字起こし']] : [])];
+/** 本すべてから出すときの、次の1問。復習の日が来たものと、最近読んだページを先に */
 const choose = (talks, prog, done) => {
   const open = talks.filter((t) => !(prog[t.k] && prog[t.k].x) && !done.includes(t.k));
   const due = open.filter((t) => isDue(prog[t.k])), fresh = open.filter((t) => isFresh(prog[t.k]));
@@ -12,8 +17,46 @@ const choose = (talks, prog, done) => {
   return list[Math.floor(Math.random() * list.length)] || null;
 };
 
-export default function Talk({ talks, state, settings, onAnswer, onEnd, onClose, setSettings }) {
-  const [t, setT] = useState(() => choose(talks, state.prog, []));
+/* ---------- 選ぶ ---------- */
+function Setup({ pages, talks, state, settings, setSettings, sel, change, onStart, onClose, plan }) {
+  const { prog } = state, { what } = sel, [picked, setPicked] = useState((plan && plan.pick) || '');
+  const by = useMemo(() => new Map(pages.map((p) => [p.id, talksFor(talks, [p], pages, what).length])), [pages, talks, what]);
+  const usable = useMemo(() => pages.filter((p) => by.get(p.id)), [pages, by]), chosen = useMemo(() => ordered(inRange(usable, sel)), [usable, sel]), label = labelOf(chosen, usable);
+  const all = useMemo(() => talksFor(talks, chosen, pages, what, label).filter((t) => DRILL_PICKS.all(prog[t.k])), [talks, chosen, pages, what, label, prog]);
+  const n = Object.fromEntries(Object.keys(PICKS).map((k) => [k, all.filter((t) => DRILL_PICKS[k](prog[t.k])).length])), pick = firstPick(picked, n), out = all.filter((t) => DRILL_PICKS[pick](prog[t.k]));
+  const go = () => onStart({ list: out, mixed: !sel.ids.length });   // ページを選んだときは読む順に、本すべてのときはおまかせで出す
+  useGo(plan, n, pick, go);
+  return (
+    <main className="drill setup">
+      <header><button className="plain" onClick={onClose}>戻る</button></header>
+      <h1>話す</h1>
+      <div className="modes line" role="group" aria-label="問題の種類">{Object.entries(TALK_MODES).map(([k, l]) => <button key={k} aria-pressed={what === k} onClick={() => change({ what: k })}>{l}</button>)}</div>
+      <p className="small lead3">手がかりの語だけを見て要約し、理解を問う質問に英語で答えます。2〜8ページを選ぶと、通しの要約も出ます。</p>
+      <section className="volume"><h2>声の残し方</h2><div className="modes line" role="group" aria-label="声の残し方">{RECS().map(([v, l]) => <button key={v} aria-pressed={settings.rec === v} onClick={() => setSettings({ rec: v })}>{l}</button>)}</div></section>
+      <div className="cols">
+        <section><h2>範囲</h2><Range pages={usable} count={(id) => `${by.get(id)}問`} sel={sel} change={change} /></section>
+        <section><h2>出す問題</h2><Picks n={n} pick={pick} onPick={setPicked} label="出す問題" /></section>
+      </div>
+      <div className="dock">
+        <p>{label}{all.length > 0 && `　${num(all.length)}問のうち${num(all.filter((t) => (prog[t.k] || {}).n > 0).length)}問が学習ずみ`}</p>
+        <button className="btn solid" disabled={!out.length} onClick={go}>{out.length ? `${num(out.length)}問で始める` : '出す問題がありません'}</button>
+      </div>
+    </main>
+  );
+}
+
+export default function Talk({ pages, talks, state, settings, setSettings, onAnswer, onEnd, onClose, plan }) {
+  const [set, setSet] = useState(null);
+  const sel = useMemo(() => { const x = restore(settings.talk, pages); return { ...x, what: TALK_MODES[x.what] ? x.what : 'all' }; }, [settings.talk, pages]);
+  if (!talks.length) return <main className="page"><h1>話す問題がまだありません</h1><p className="lead">設定から、ハブの concepts.js を読み込んでください。</p><button className="btn" onClick={onClose}>戻る</button></main>;
+  if (!set) return <Setup {...{ pages, talks, state, settings, setSettings, sel, onClose, plan }} change={(x) => setSettings({ talk: { ...sel, ...x } })} onStart={(o) => { setSet(o); window.scrollTo(0, 0); }} />;
+  return <Speak {...{ set, state, settings, setSettings, onAnswer, onEnd, onClose }} onSetup={() => { setSet(null); window.scrollTo(0, 0); }} />;
+}
+
+/* ---------- 1問ずつ話す ---------- */
+function Speak({ set, state, settings, onAnswer, onEnd, onClose, onSetup, setSettings }) {
+  const pickNext = (skip) => (set.mixed ? choose(set.list, state.prog, skip) : set.list.find((x) => !skip.includes(x.k)) || null);
+  const [t, setT] = useState(() => pickNext([]));
   const [phase, setPhase] = useState('ready');                // ready → on → check
   const [sec, setSec] = useState(0);
   const [text, setText] = useState('');
@@ -23,12 +66,10 @@ export default function Talk({ talks, state, settings, onAnswer, onEnd, onClose,
   const [ja, setJa] = useState(false);
   const [tally, setTally] = useState({ c: 0, k: 0, fk: 0, sec: 0 });
   const from = useRef(0), dev = useRef(null), done = useRef([]);
-  const line = t && t.type === 'sum' ? 60 : 75, mode = settings.rec;
+  const line = t.line || (t.type === 'sum' ? 60 : 75), mode = settings.rec;
 
   useEffect(() => { let off = () => {}, dead = false; keepAwake().then((f) => { if (dead) f(); else off = f; }); return () => { dead = true; off(); hush(); if (dev.current) dev.current.stop(); }; }, []);
   useEffect(() => { if (phase !== 'on') return undefined; const i = setInterval(() => setSec((Date.now() - from.current) / 1000), 250); return () => clearInterval(i); }, [phase]);
-
-  if (!t) return <main className="page"><h1>話す問題がまだありません</h1><p className="lead">設定から、ハブの concepts.js を読み込んでください。</p><button className="btn" onClick={onClose}>戻る</button></main>;
 
   const start = async () => {
     hush(); setNote(''); setText(''); setAudio('');
@@ -50,23 +91,24 @@ export default function Talk({ talks, state, settings, onAnswer, onEnd, onClose,
     const n = { c: tally.c + 1, k: tally.k + (ok ? 1 : 0), fk: 0, sec: tally.sec + sec };
     setTally(n);
     done.current.push(t.k);
-    if (more) { setT(choose(talks, state.prog, done.current)); setPhase('ready'); setJa(false); setText(''); setAudio(''); setNote(''); window.scrollTo(0, 0); }
+    const to = more && pickNext(done.current);
+    if (to) { setT(to); setPhase('ready'); setJa(false); setText(''); setAudio(''); setNote(''); window.scrollTo(0, 0); }
     else { onEnd(n); onClose(); }
   };
   const used = t.type === 'sum' && text ? t.cues.filter((c) => c.toLowerCase().split(/\s+/).some((w) => w.length > 3 && text.toLowerCase().includes(w.slice(0, 5)))) : [];
-  const n = wordCount(text);
+  const n = wordCount(text), last = done.current.length >= set.list.length - 1;
 
   return (
     <main className="drill">
       <header>
-        <button className="plain" onClick={() => { if (tally.c) onEnd(tally); onClose(); }}>終わる</button>
+        <button className="plain" onClick={() => { if (tally.c) { onEnd(tally); onClose(); } else onSetup(); }}>終わる</button>
         <span className="num">{phase === 'ready' ? `${line}秒で` : clock(sec)}</span>
-        <span className="num">{tally.c + 1}問目</span>
+        <span className="num">{set.mixed ? `${tally.c + 1}問目` : `${tally.c + 1} / ${set.list.length}問`}</span>
       </header>
       {phase === 'ready' ? <div className="redline idle"><b /></div> : <Redline key={t.k + from.current} line={line} stopped={phase === 'check'} />}
 
       <section className="ask">
-        <p className="task">{t.type === 'sum' ? '手がかりの語だけを見て、要約する' : `質問に答える（${t.kind}）`}</p>
+        <p className="task">{t.type === 'sum' ? (t.range ? '手がかりの語だけを見て、ページをまたいで要約する' : '手がかりの語だけを見て、要約する') : `質問に答える（${t.kind}）`}</p>
         {t.type === 'sum' ? <><p className="cue">{t.title}</p><ul className="cues en" lang="en">{t.cues.map((c) => <li key={c} className={used.includes(c) ? 'used' : ''}>{c}</li>)}</ul></>
           : <><p className="en big" lang="en">{t.q}<Say text={t.q} settings={settings} /></p>{ja ? <p className="ja">{t.qJa}</p> : <button className="plain" onClick={() => setJa(true)}>日本語で見る</button>}<p className="src">{t.src.title}</p></>}
 
@@ -74,7 +116,7 @@ export default function Talk({ talks, state, settings, onAnswer, onEnd, onClose,
           <>
             <button className="btn solid wide" onClick={start}>話し始める</button>
             <fieldset className="pick"><legend>残し方</legend>
-              {[['none', '残さない'], ...(canRecord ? [['audio', '録音']] : []), ...(canDictate ? [['text', '文字起こし']] : [])].map(([v, l]) => <label key={v}><input type="radio" name="rec" checked={mode === v} onChange={() => setSettings({ rec: v })} />{l}</label>)}
+              {RECS().map(([v, l]) => <label key={v}><input type="radio" name="rec" checked={mode === v} onChange={() => setSettings({ rec: v })} />{l}</label>)}
             </fieldset>
             <p className="small">録音と文字は、この画面を離れると消えます。</p>
           </>
@@ -91,8 +133,8 @@ export default function Talk({ talks, state, settings, onAnswer, onEnd, onClose,
           <h2>言えた要点</h2>
           <ul className="ticks">{t.points.map((p, i) => <li key={i}><label><input type="checkbox" checked={!!ticks[i]} onChange={(e) => setTicks({ ...ticks, [i]: e.target.checked })} /><span>{p}</span></label></li>)}</ul>
           <h2>答えの例</h2>
-          <p className="en big model" lang="en">{t.model}<Say text={t.model} settings={settings} /></p>
-          <div className="two"><button className="btn solid" onClick={() => save(true)}>記録して次へ</button><button className="btn" onClick={() => save(false)}>記録して終わる</button></div>
+          <p className="en big model" lang="en">{t.model}<Say text={t.range ? t.model.replace(/^\S+　/gm, '') : t.model} settings={settings} /></p>
+          {last ? <button className="btn solid wide" onClick={() => save(false)}>記録して終わる</button> : <div className="two"><button className="btn solid" onClick={() => save(true)}>記録して次へ</button><button className="btn" onClick={() => save(false)}>記録して終わる</button></div>}
           <button className="plain" onClick={() => { hush(); setPhase('ready'); }}>同じ問題をもう一度話す</button>
         </section>
       )}

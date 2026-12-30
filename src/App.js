@@ -144,19 +144,19 @@ export default function App() {
     if (run.kind === 'cards') return <Cards key={run.at} pages={pages} items={items} {...common} setRec={setRec} />;
     if (run.kind === 'read') return <Reader key={run.at} pages={pages} passages={passages} {...common} onPage={onPage} />;
     if (run.kind === 'hear') return <Listen key={run.at} {...{ pages, items, hears, voiced, narration, onPage }} onNarration={setNarr} stale={!!material && !(material.concepts && material.concepts.ls)} {...common} />;
-    if (run.kind === 'talk') return <Talk talks={activeTalks} {...common} />;
+    if (run.kind === 'talk') return <Talk pages={pages} talks={run.linked ? talks : activeTalks} {...common} />;
     if (run.kind === 'drive') return <Drive items={active} {...common} onHeard={(sec) => update((s) => ({ ...s, log: addLog(s.log, dev.current, { sec, judged: false }) }))} />;
     return <Training key={run.at} pages={pages} items={run.linked ? items : active} {...common} />;
   }
 
   if (paper && onShelfHas(paper)) {
-    const kinds = [items.some((it) => it.src.id === paper) && 'cards', passages.some((x) => x.id === paper) && 'read', !settings.mute && hears.has(paper) && 'hear', 'drill'].filter(Boolean);
+    const kinds = [items.some((it) => it.src.id === paper) && 'cards', passages.some((x) => x.id === paper) && 'read', !settings.mute && hears.has(paper) && 'hear', talks.some((t) => t.ids.includes(paper)) && 'talk', 'drill'].filter(Boolean);
     const lines = ((catalog.find((e) => e.id === paper) || {}).cards || []).filter((c) => c.t === 'sentence');
     return <Page id={paper} lines={lines} {...{ spot, pages, catalog, shelf, kinds, settings, setSettings }} clips={voiced.size ? clipsOf(paper) : null} onOpen={openPaper} onClose={() => setPaper('')} onStart={(kind) => setLink({ kind, ids: [paper] })} onAsk={() => { setAsk([paper]); setPaper(''); }} />;
   }
 
   // 書庫で、種類ごとに出せるページ
-  const can = { ask: askable(catalog), cards: new Set(items.map((it) => it.src.id)), read: new Set(passages.map((x) => x.id)), hear: new Set(narration && narration.have.length ? voiced.keys() : []), drill: new Set(items.map((it) => it.src.id)) };
+  const can = { ask: askable(catalog), cards: new Set(items.map((it) => it.src.id)), read: new Set(passages.map((x) => x.id)), hear: new Set(narration && narration.have.length ? voiced.keys() : []), talk: new Set(talks.flatMap((t) => t.ids)), drill: new Set(items.map((it) => it.src.id)) };
   const onExport = () => {
     const a = document.createElement('a'), p = dayParts(dayOf());
     a.href = URL.createObjectURL(new Blob([JSON.stringify(now.current)], { type: 'application/json' })); a.download = `redline-${p.y}-${p.m}-${p.d}.json`; a.click();
@@ -199,7 +199,7 @@ function Home({ pages, items, talks, state, settings, setSettings, material, onF
             <button className="quiz alt" onClick={() => setRun({ kind: 'drill' })}><b>総合訓練</b><span>空所・英作・組み立てを混ぜて、時間を決めて解く</span>{last(settings.drill, due ? `復習が${due}問` : '')}</button>
             <ul className="menu">
               {material && <li><button onClick={onAsk}>4択で確かめる<span>読んだページの問いを、その場で作る</span></button></li>}
-              {talks.length > 0 && <li><button onClick={() => setRun({ kind: 'talk' })}>話す<span>要約と問い {talks.length}問</span></button></li>}
+              {talks.length > 0 && <li><button onClick={() => setRun({ kind: 'talk' })}>話す<span>ページを選んで、要約と問いに英語で答える</span></button></li>}
               {!settings.mute && <li><button onClick={() => setRun({ kind: 'drive' })}>耳だけ<span>画面を見ずに練習する</span></button></li>}
             </ul>
           </>

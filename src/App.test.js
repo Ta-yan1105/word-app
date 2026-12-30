@@ -6,6 +6,7 @@ import { buildHears, gradeOf, holesOf, namesIn, scoreOf } from './hearing';
 import { clipFor, clipsOf, parseTiming, runsOf, setNarration, tracksOf, unitsOf, voicedPages } from './narration';
 import { filesOf, importShelf, standalone } from './papers';
 import { askLink, askText, askable } from './ask';
+import { talksFor } from './talks';
 import * as store from './store';
 import { LINE, bottomOf, rowsFor, touches, widthOf } from './ink';
 import { VOLUMES, buildPassages, countOf, makeChoice, makeCloze, pickOpen, proofOf } from './reading';
@@ -239,6 +240,18 @@ test('朗読のある語句は、総合訓練の聞き取りで、本文の文�
   expect(formatsOf({ ...it, voiced: undefined })).not.toContain('listen');
 });
 
+/* 話す：範囲の選び方 */
+test('選んだページの要約・通しの要約・問いを、読む順に出す。離れた章をつなぐ問いは、半分以上のページを選んだときだけ', () => {
+  const cat = [1, 2, 3, 4, 5, 6].map((n) => ({ ...entry, id: 'p' + n, title: `Book p.${n}（題${n}）`, page: n, seq: n })), sum = Object.fromEntries(cat.map((e) => [e.id, { k: ['cue' + e.page], p: ['要点' + e.page], m: `Model text ${e.page} here. More.` }]));
+  const q = [{ id: 'far', ids: ['p1', 'p3', 'p5', 'p6'], type: '比較', q: 'Far?', p: ['a'], a: 'A' }, { id: 'near', ids: ['p2', 'p3'], type: '理由', q: 'Near?', p: ['a'], a: 'A' }];
+  const talks = buildTalks(cat, { sum, q }), pages = buildPages(cat), of = (...n) => pages.filter((p) => n.includes(p.page));
+  expect(talksFor(talks, of(3), pages).map((t) => t.ids.join())).toEqual(['p3', 'p2,p3']);
+  const r = talksFor(talks, of(2, 3, 5), pages, 'all', 'Book p.2・3・5'); expect(r.map((t) => t.q || t.title)).toEqual(['Book p.2（題2）', 'Book p.3（題3）', 'Book p.5（題5）', 'Book p.2・3・5 を、一つの流れにして要約', 'Near?', 'Far?']);
+  expect(r[3]).toMatchObject({ range: true, cues: ['cue2', 'cue3', 'cue5'], points: ['p.2　要点2', 'p.3　要点3', 'p.5　要点5'], model: 'p.2　Model text 2 here.\np.3　Model text 3 here.\np.5　Model text 5 here.', line: 90 });
+  expect(talksFor(talks, of(1), pages, 'q').map((t) => t.q)).toEqual(['Far?']); expect(talksFor(talks, of(4), pages, 'q')).toEqual([]);
+  expect(talksFor(talks, of(2, 3), pages, 'sum').every((t) => t.type === 'sum')).toBe(true);
+});
+
 /* 書庫で決めた条件 */
 test('書庫で決めたページと条件を受け取る。知らない値は無視し、音や時計がすぐ動くものは、別のタブからは自動で始めない', () => {
   const pages = buildPages([{ ...entry, id: 'a', seq: 1 }, { ...entry, id: 'b', page: 2, seq: 2 }]), at = { pages, passages: [], settings: { card: { mode: 'pe', mix: true, ids: [], date: '2026-12', book: '' }, hear: { mode: 'q', first: true, fill: 'all', size: 5 }, drill: { form: 'mix' } } };
@@ -248,6 +261,7 @@ test('書庫で決めたページと条件を受け取る。知らない値は�
   expect(go('#cards=*&book=Nope')[0]).toBe(null); expect(go('#cards=a,zz')[0]).toBe(null);
   expect(go('#hear=a&mode=d&fill=part&size=0&first=0&nrate=1.5&go=1')).toEqual([{ hear: { mode: 'd', first: false, fill: 'part', size: 0, date: '', book: 'Book', ids: ['a'] }, nrate: 1.5 }, { pick: '', go: false }]);
   expect(go('#hear=a&mode=q&go=1')[1].go).toBe(true);
+  expect(go('#talk=a,b&what=sum&rec=audio&pick=all&go=1')).toEqual([{ talk: { what: 'sum', date: '', book: 'Book', ids: ['a', 'b'] }, rec: 'audio' }, { pick: 'all', go: true }]);
   const [p, plan] = go('#drill=a&form=compose&minutes=20&go=1'); expect(p).toMatchObject({ drill: { form: 'compose' }, minutes: 20 }); expect(plan.go).toBe(false);
   expect(planOf({ kind: 'drill', set: {}, go: true, here: true }, p).go).toBe(true);
 });

@@ -465,3 +465,4 @@ button.gap.on { background: var(--wash); border-color: var(--red); box-shadow: 0
 .reel.left [aria-pressed=true].btn { border-color: var(--red); color: var(--red); }
 .listen.hand .answer { margin-top: 16px; }
 @media (max-width: 480px) { .pentools { gap: 4px; } .pentools small { font-size: 12px; } .pentools button { padding: 4px 8px; font-size: 12px; } }
+.model { white-space: pre-line; }

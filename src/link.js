@@ -2,24 +2,26 @@
 //   #cards=ページの id            … 一問一答を、そのページを選んだ状態で開く（分析ページの「問題を解く」）
 //   #cards=id,id&mode=pj&pick=weak&go=1 … ページと条件を決めて始める（ハブの書庫の「問題の設定」）
 //   #cards=*&book=本の名前&…       … その本すべて
-// 種類は cards（一問一答）・read（読解）・hear（聞き取り）・drill（総合訓練）。形を変えるときは、ハブの index.html の dockLink も直す
+// 種類は cards（一問一答）・read（読解）・hear（聞き取り）・talk（話す）・drill（総合訓練）。形を変えるときは、ハブの index.html の dockLink も直す
 import { CARD_MODES, DRILL_FORMS, PICKS } from './engine';
 import { FILLS, HEAR_MODES } from './hearing';
 import { SPEEDS } from './narration';
 import { READ_MODES, VOLUMES, countOf } from './reading';
+import { TALK_MODES } from './talks';
 
-export const SEL = { cards: 'card', read: 'read', drill: 'drill', hear: 'hear' };   // 種類ごとの、設定の中の「前回の範囲」の名前
+export const SEL = { cards: 'card', read: 'read', drill: 'drill', hear: 'hear', talk: 'talk' };   // 種類ごとの、設定の中の「前回の範囲」の名前
 const yes = { 1: true, 0: false }, of = (list) => (v) => (list.includes(+v) ? +v : undefined), key = (o) => (v) => (o[v] ? v : undefined), flag = (v) => yes[v];
 /** 受け取れる条件。sel は種類ごとの設定、all は全体の設定に入る。書いていない条件・知らない値は無視する */
 const TAKES = {
   cards: { sel: { mode: key(CARD_MODES), mix: flag }, all: { pen: flag } },
   read: { sel: { mode: key(READ_MODES), vol: (v) => (VOLUMES[v] ? +v : undefined) }, all: {} },
   hear: { sel: { mode: key(HEAR_MODES), first: flag, fill: key(FILLS), size: of([5, 10, 0]) }, all: { nrate: of(SPEEDS) } },
+  talk: { sel: { what: key(TALK_MODES) }, all: { rec: key({ none: 1, audio: 1, text: 1 }) } },
   drill: { sel: { form: key(DRILL_FORMS) }, all: { minutes: of([5, 10, 20]) } },
 };
 
 export const parseLink = (hash) => {
-  const m = /^#(cards|read|drill|hear)=([^&]+)(?:&(.*))?$/.exec(hash || ''); if (!m) return null;
+  const m = /^#(cards|read|drill|hear|talk)=([^&]+)(?:&(.*))?$/.exec(hash || ''); if (!m) return null;
   try {
     const set = Object.fromEntries((m[3] || '').split('&').filter(Boolean).map((x) => { const i = x.indexOf('='); return [x.slice(0, i), decodeURIComponent(x.slice(i + 1))]; })), { book = '', go, ...rest } = set;
     return { kind: m[1], ids: m[2] === '*' ? [] : m[2].split(',').map(decodeURIComponent), book, set: rest, go: go === '1' };

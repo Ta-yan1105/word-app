@@ -105,16 +105,17 @@ export function buildItems(catalog = [], decks = [], my = []) {
   return items;
 }
 
+const firstSentence = (t) => (t.match(/^.*?[a-z0-9]{3}["')]*[.?!]["']?(?=\s|$)/) || [t])[0];
 export function buildTalks(catalog = [], concepts) {
   if (!concepts) return [];
   const by = new Map(catalog.map((e) => [e.id, e])), out = [];
   Object.entries(concepts.sum || {}).forEach(([id, s]) => {
     const e = by.get(id);
-    if (e) out.push({ k: 'm' + hash(id), type: 'sum', title: e.title, cues: s.k, points: s.p, model: s.m, src: { title: e.title, book: bookOf(e), date: e.date || '' } });
+    if (e) out.push({ k: 'm' + hash(id), type: 'sum', ids: [id], title: e.title, cues: s.k, points: s.p, model: s.m, gist: s.g || firstSentence(s.m), src: { title: e.title, book: bookOf(e), date: e.date || '' } });
   });
   (concepts.q || []).forEach((q) => {
     const e = by.get(q.ids[0]), z = by.get(q.ids[q.ids.length - 1]);
-    if (e) out.push({ k: 'q' + q.id, type: 'q', kind: q.type, q: q.q, qJa: q.j, points: q.p, model: q.a, src: { title: e.title.replace(/（.*$/, '') + (z && z !== e && z.page ? ` 〜 p.${z.page}` : ''), book: bookOf(e), date: e.date || '' } });
+    if (e) out.push({ k: 'q' + q.id, type: 'q', ids: q.ids, kind: q.type, q: q.q, qJa: q.j, points: q.p, model: q.a, src: { title: e.title.replace(/（.*$/, '') + (z && z !== e && z.page ? ` 〜 p.${z.page}` : ''), book: bookOf(e), date: e.date || '' } });
   });
   return out;
 }
