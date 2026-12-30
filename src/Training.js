@@ -2,13 +2,13 @@
 import { useMemo, useState } from 'react';
 import { DRILL_FORMS, DRILL_PICKS, PICKS, formatFor } from './engine';
 import { labelOf } from './range';
-import { Picks, Range, firstPick, inRange, num, restore } from './PagePicker';
+import { Picks, Range, firstPick, inRange, num, restore, useGo } from './PagePicker';
 import Drill from './Drill';
 
 const ABOUT = { mix: '空所・英作・聞き取り・組み立てを混ぜて、選んだ時間だけ出します。', compose: '日本語を見て、英文を作ります。', listen: '聞こえた英文を、そのまま再現します。' };
 
-function Setup({ pages, items, state, settings, sel, change, setSettings, onStart, onClose }) {
-  const { prog } = state, { form } = sel, { mute, minutes } = settings, [picked, setPicked] = useState('');
+function Setup({ pages, items, state, settings, sel, change, setSettings, onStart, onClose, plan }) {
+  const { prog } = state, { form } = sel, { mute, minutes } = settings, [picked, setPicked] = useState((plan && plan.pick) || '');
   const only = form === 'mix' ? null : form;
   const byPage = useMemo(() => { const m = new Map(); items.forEach((it) => { if (!formatFor(it, null, only, mute)) return; if (!m.has(it.src.id)) m.set(it.src.id, []); m.get(it.src.id).push(it); }); return m; }, [items, only, mute]);
   const usable = useMemo(() => pages.filter((p) => byPage.has(p.id)), [pages, byPage]);
@@ -16,6 +16,7 @@ function Setup({ pages, items, state, settings, sel, change, setSettings, onStar
   const all = useMemo(() => chosen.flatMap((p) => byPage.get(p.id)).filter((it) => DRILL_PICKS.all(prog[it.k])), [chosen, byPage, prog]);
   const n = Object.fromEntries(Object.keys(PICKS).map((k) => [k, all.filter((it) => DRILL_PICKS[k](prog[it.k])).length])), pick = firstPick(picked, n);
   const label = sel.date || sel.book || sel.ids.length ? labelOf(chosen, usable) : 'すべての本';
+  useGo(plan, n, pick, () => onStart({ items: all, only, pick, minutes }));
   return (
     <main className="drill setup">
       <header><button className="plain" onClick={onClose}>戻る</button></header>
@@ -38,10 +39,10 @@ function Setup({ pages, items, state, settings, sel, change, setSettings, onStar
   );
 }
 
-export default function Training({ pages, items, state, settings, setSettings, onAnswer, onEnd, onClose }) {
+export default function Training({ pages, items, state, settings, setSettings, onAnswer, onEnd, onClose, plan }) {
   const [run, setRun] = useState(null);
   const sel = useMemo(() => { const r = restore(settings.drill, pages); return { ...r, form: DRILL_FORMS[r.form] && !(settings.mute && r.form === 'listen') ? r.form : 'mix' }; }, [settings.drill, settings.mute, pages]);
   const start = (o) => { setRun({ ...o, id: Date.now() }); window.scrollTo(0, 0); }, back = () => { setRun(null); window.scrollTo(0, 0); };
   if (run) return <Drill key={run.id} items={run.items} opts={run} {...{ state, settings, setSettings, onAnswer, onEnd, onClose }} onSetup={back} onAgain={() => start({ ...run, minutes: 5 })} />;
-  return <Setup {...{ pages, items, state, settings, setSettings, sel, onClose }} change={(x) => setSettings({ drill: { ...sel, ...x } })} onStart={start} />;
+  return <Setup {...{ pages, items, state, settings, setSettings, sel, onClose, plan }} change={(x) => setSettings({ drill: { ...sel, ...x } })} onStart={start} />;
 }

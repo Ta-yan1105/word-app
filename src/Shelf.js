@@ -2,7 +2,8 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { dress, filesOf, readPage } from './papers';
 import { booksOf, groupsOf, labelOf, ordered } from './range';
-import { ASK_MAX, askLink, askText, askable, copyText } from './ask';
+import { Check } from './PagePicker';
+import Plan from './Plan';
 import { tracksOf } from './narration';
 import { canSpeak } from './speech';
 import { SoundToggle } from './ui';
@@ -12,8 +13,8 @@ import LoadShelf from './LoadShelf';
 import LoadNarration from './LoadNarration';
 
 /* ---------- 一覧 ---------- */
-export default function Shelf({ pages, catalog, shelf, onShelf, material, onFiles, message, settings, setSettings, onOpen, narration, onNarration, ask, setAsk }) {
-  const [text, setText] = useState(''), typed = useDeferredValue(text.trim().toLowerCase()), key = ask ? '' : typed, mark = useRef(null);   // ask: 4択の問いにするページ（選んでいるときだけ、id の並び）
+export default function Shelf({ pages, catalog, shelf, onShelf, material, onFiles, message, settings, setSettings, onOpen, narration, onNarration, ask, setAsk, can, onPlan }) {
+  const [text, setText] = useState(''), typed = useDeferredValue(text.trim().toLowerCase()), key = ask ? '' : typed, mark = useRef(null);   // ask: 問題を設定するページ（選んでいるときだけ、id の並び。空なら本すべて）
   const files = useMemo(() => filesOf(catalog), [catalog]);
   const all = useMemo(() => pages.filter((p) => files.has(p.id)), [pages, files]);
   const cards = useMemo(() => new Map((catalog || []).map((e) => [e.id, e.cards || []])), [catalog]);
@@ -31,10 +32,11 @@ export default function Shelf({ pages, catalog, shelf, onShelf, material, onFile
   if (!shelf && !ask) return <main className="page"><h1>書庫</h1><p className="lead">ハブの分析ページを、この端末で読めるようにします。</p><LoadShelf catalog={catalog} shelf={shelf} onLoaded={onShelf} first /></main>;
 
   const lack = all.filter((p) => !has(p.id)).length, silent = narration ? tracksOf(narration.timing).length - narration.have.length : -1;   // silent: 足りない朗読の数。-1 はまだ読み込んでいない
-  const can = askable(catalog), chosen = ask ? ordered(all.filter((p) => ask.includes(p.id))) : [];
-  const flip = (id) => setAsk(ask.includes(id) ? ask.filter((x) => x !== id) : ask.length < ASK_MAX ? [...ask, id] : ask);
+  const chosen = ask ? ordered(all.filter((p) => ask.includes(p.id))) : [];
+  const flip = (ids, on) => setAsk(on ? [...new Set([...ask, ...ids])] : ask.filter((x) => !ids.includes(x)));
+  const some = (g) => g.items.filter((p) => ask.includes(p.id)).length;
   const row = (p, c, withBook) => (ask ? (
-    <label className="pkr" key={p.id} ref={p.id === ask[0] ? mark : null}><input type="checkbox" checked={ask.includes(p.id)} disabled={!can.has(p.id) || (ask.length >= ASK_MAX && !ask.includes(p.id))} onChange={() => flip(p.id)} /><span>{p.badge && <b>{p.badge}</b>}{p.name}</span></label>
+    <label className="pkr" key={p.id} ref={p.id === ask[0] ? mark : null}><input type="checkbox" checked={ask.includes(p.id)} onChange={(e) => flip([p.id], e.target.checked)} /><span>{p.badge && <b>{p.badge}</b>}{p.name}</span></label>
   ) : (
     <button className="pkr go" key={p.id} disabled={!has(p.id)} aria-current={p.id === sel.last ? 'true' : undefined} ref={!key && p.id === sel.last ? mark : null} onClick={() => onOpen(p.id)}>
       <span>{withBook && <i>{p.book}</i>}{p.badge && <b>{p.badge}</b>}{p.name}{c && <em className="en" lang="en">{c.en}</em>}</span>
@@ -53,8 +55,8 @@ export default function Shelf({ pages, catalog, shelf, onShelf, material, onFile
         </select></label>
         {!ask && <label>探す<input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="題名・英語・日本語" autoCapitalize="off" autoComplete="off" /></label>}
       </div>
-      {!ask && !key && list.some((p) => can.has(p.id)) && <button className="btn wide askin" onClick={() => setAsk(sel.last && can.has(sel.last) && list.some((p) => p.id === sel.last) ? [sel.last] : [])}>4択で確かめる<small>選んだページの問いを、その場で Claude が作ります</small></button>}
-      {ask && <p className="lead asklead">{book ? `問いにするページを選びます。2〜4ページがちょうどよい量です（${ASK_MAX}ページまで）。` : '問いを作る本を選びます。'}</p>}
+      {!ask && !key && <button className="btn wide askin" onClick={() => setAsk(sel.last && list.some((p) => p.id === sel.last) ? [sel.last] : [])}>ページを選んで、問題を設定する<small>4択・一問一答・読解・聞き取り・総合訓練を、ここから始めます</small></button>}
+      {ask && <p className="lead asklead">{book ? 'ページにチェックを入れて、下で問題を設定します。チェックがなければ、この本すべてです。' : '本を選びます。'}</p>}
       {silent !== 0 && !settings.mute && !ask && (
         <details className="pkg loadaudio">
           <summary><span>{silent > 0 ? `朗読が${silent}トラック足りません` : '朗読はまだ入っていません'}<em>{silent > 0 ? '読み込み直すと、足りない分が入ります' : '開いて読み込むと、朗読のある本は人の声で流れます。今は端末の声で読みます'}</em></span></summary>
@@ -70,22 +72,13 @@ export default function Shelf({ pages, catalog, shelf, onShelf, material, onFile
         <div className="pklist">
           {groups.map((g) => (g.name ? (
             <details key={book + g.name} className="pkg" open={groups.length === 1 || g.items.some((p) => p.id === sel.last || (ask && ask.includes(p.id)))}>
-              <summary><span>{g.name}</span><small>{g.items.length}ページ</small></summary>
+              <summary>{ask && <Check on={some(g) === g.items.length} some={some(g) > 0 && some(g) < g.items.length} aria-label={`${g.name}をすべて選ぶ`} onChange={(e) => flip(g.items.map((p) => p.id), e.target.checked)} onClick={(e) => e.stopPropagation()} />}<span>{g.name}</span><small>{ask && some(g) ? `${some(g)} / ` : ''}{g.items.length}ページ</small></summary>
               {g.items.map((p) => row(p))}
             </details>
           ) : g.items.map((p) => row(p))))}
         </div>
       )}
-      {ask && (
-        <div className="askbar">
-          <p>{chosen.length ? labelOf(chosen, all) : book ? 'ページを選んでください' : '本を選んでください'}</p>
-          <button className="btn" onClick={() => setAsk(null)}>やめる</button>
-          <a className="btn solid" href={askLink(chosen)} target="_blank" rel="noopener noreferrer" aria-disabled={!chosen.length} onClick={(e) => {
-            if (!chosen.length) { e.preventDefault(); return; }
-            e.currentTarget.href = askLink(chosen); copyText(askText(labelOf(chosen, all), chosen, catalog)); setTimeout(() => setAsk(null), 400);
-          }}>問いを作る</a>
-        </div>
-      )}
+      {ask && !!book && <Plan {...{ book, catalog, can, settings, setSettings }} list={chosen.length ? chosen : ordered(list)} whole={!chosen.length} label={chosen.length ? labelOf(chosen, all) : `${book} すべて`} onStart={(l) => { setAsk(null); onPlan(l); }} onClear={() => setAsk([])} onClose={() => setAsk(null)} />}
     </main>
   );
 }
@@ -147,7 +140,7 @@ export function Page({ id, spot, pages, catalog, shelf, clips, lines, kinds, set
         <div className="solve">
           <button className="btn solid" aria-expanded={menu} onClick={() => setMenu(!menu)}>問題を解く</button>
           {menu && <div>{Object.entries(KINDS).filter(([k]) => kinds.includes(k)).map(([k, [t, about]]) => <button key={k} onClick={() => onStart(k)}><b>{t}</b><span>{about}</span></button>)}
-            {onAsk && <button onClick={onAsk}><b>4択で確かめる</b><span>前後のページも選んで、その場で作る問い</span></button>}</div>}
+            <button onClick={onAsk}><b>前後のページも選ぶ</b><span>4択なども、書庫で範囲と条件を決めて始める</span></button></div>}
         </div>
       </header>
       <div className="frame">{url && <iframe key={url} ref={frame} src={url} title={label} onLoad={ready} />}</div>

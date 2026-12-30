@@ -4,7 +4,7 @@ import { PICKS, gradeCard } from './engine';
 import { FILLS, FILL_UNIT, HEAR_MODES, dictKey, gradeOf, hearKey, holesOf, namesIn, sameWord, scoreOf } from './hearing';
 import { labelOf, ordered } from './range';
 import { makeChoice } from './reading';
-import { Picks, Range, firstPick, inRange, num, restore, when } from './PagePicker';
+import { Picks, Range, firstPick, inRange, num, restore, useGo, when } from './PagePicker';
 import { SPEEDS, clipsOf, playClips, stopClip, unitsOf, warm } from './narration';
 import { keepAwake } from './speech';
 import { RedPen, Seg, sourceOf } from './ui';
@@ -17,8 +17,8 @@ const Row = ({ label, options, value, onPick }) => (
 );
 
 /* ---------- 選ぶ ---------- */
-function Setup({ pages, items, hears, voiced, state, settings, setSettings, sel, change, narration, onNarration, stale, onStart, onClose }) {
-  const { prog } = state, { mode } = sel, [picked, setPicked] = useState('');
+function Setup({ pages, items, hears, voiced, state, settings, setSettings, sel, change, narration, onNarration, stale, onStart, onClose, plan }) {
+  const { prog } = state, { mode } = sel, [picked, setPicked] = useState((plan && plan.pick) || '');
   const byPage = useMemo(() => { const m = new Map(); items.forEach((it) => { if (it.type !== 'sentence' || !voiced.has(it.src.id) || it.n < 4) return; if (!m.has(it.src.id)) m.set(it.src.id, []); m.get(it.src.id).push(it); }); return m; }, [items, voiced]);
   const has = useCallback((id) => (mode === 'q' ? hears.has(id) : byPage.has(id)), [mode, hears, byPage]);
   const usable = useMemo(() => pages.filter((p) => has(p.id)), [pages, has]), chosen = useMemo(() => ordered(inRange(usable, sel)), [usable, sel]);
@@ -26,6 +26,7 @@ function Setup({ pages, items, hears, voiced, state, settings, setSettings, sel,
   const n = Object.fromEntries(Object.entries(PICKS).map(([k, [, f]]) => [k, all.filter((x) => f(prog[x.key])).length])), pick = firstPick(picked, n);
   const pool = all.filter((x) => PICKS[pick][1](prog[x.key])), out = mode === 'd' && sel.size ? pool.slice(0, sel.size) : pool, label = labelOf(chosen, usable), u = mode === 'q' ? '本' : '文';
   useEffect(() => { if (out[0]) warm(mode === 'q' ? out[0].hear.clips[0].t : voiced.get(out[0].it.src.id)[0].t); });
+  useGo(plan, narration && narration.have.length ? n : {}, pick, () => onStart({ mode, list: out, first: sel.first, fill: sel.fill, label }));
   if (!narration || !narration.have.length) return (
     <main className="drill setup"><header><button className="plain" onClick={onClose}>戻る</button></header><h1>聞き取り</h1><p className="lead">はじめに、朗読をこの端末に読み込みます。1度だけです。</p><LoadNarration narration={narration} onLoaded={onNarration} first /></main>
   );
@@ -230,13 +231,13 @@ function Handwrite({ x, last, settings, setSettings, rec, onDone }) {
 }
 
 /* ---------- 進行 ---------- */
-export default function Listen({ pages, items, hears, voiced, narration, onNarration, stale, state, settings, setSettings, onPage, onEnd, onClose }) {
+export default function Listen({ pages, items, hears, voiced, narration, onNarration, stale, state, settings, setSettings, onPage, onEnd, onClose, plan }) {
   const [set, setSet] = useState(null), [no, setNo] = useState(0), [out, setOut] = useState([]), [over, setOver] = useState(false), sum = useRef({ c: 0, sec: 0 });
   const sel = useMemo(() => { const r = restore(settings.hear, pages.filter((p) => voiced.has(p.id))); return { ...r, mode: HEAR_MODES[r.mode] ? r.mode : 'q', fill: FILLS[r.fill] ? r.fill : 'all' }; }, [settings.hear, pages, voiced]);
   useEffect(() => { let off = () => {}, dead = false; keepAwake().then((f) => { if (dead) f(); else off = f; }); return () => { dead = true; off(); stopClip(); }; }, []);
   const finish = () => { stopClip(); if (sum.current.c) onEnd({ ...sum.current, k: 0, fk: 0 }); setOver(true); window.scrollTo(0, 0); };
   const start = (s) => { sum.current = { c: 0, sec: 0 }; setOut([]); setNo(0); setOver(false); setSet({ ...s, id: Date.now() }); };
-  if (!set) return <Setup {...{ pages, items, hears, voiced, narration, onNarration, stale, state, settings, setSettings, sel, onClose }} change={(x) => setSettings({ hear: { ...sel, ...x } })} onStart={start} />;
+  if (!set) return <Setup {...{ pages, items, hears, voiced, narration, onNarration, stale, state, settings, setSettings, sel, onClose, plan }} change={(x) => setSettings({ hear: { ...sel, ...x } })} onStart={start} />;
   if (over) return <Done out={out} set={set} rest={set.list.length - no} prog={state.prog} onAgain={(list) => start({ ...set, list })} onNext={() => { setOver(false); }} onSetup={() => { setSet(null); window.scrollTo(0, 0); }} onClose={onClose} />;
   const x = set.list[no], last = no === set.list.length - 1;
   const save = (r) => {

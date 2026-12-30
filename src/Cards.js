@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CARD_MODES, PICKS, cardWeak, cardsOf, gapped, gradeCard, segments } from './engine';
 import { labelOf, ordered } from './range';
-import { Check, Picks, Range, firstPick, inRange, num, restore, status, when } from './PagePicker';
+import { Check, Picks, Range, firstPick, inRange, num, restore, status, useGo, when } from './PagePicker';
 import { speak, hush } from './speech';
 import { Marked, Links, Say, SoundToggle } from './ui';
 import Slash from './Slash';
@@ -13,14 +13,14 @@ const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math
 
 /* ---------- 選ぶ ---------- */
 const LISTMAX = 400;
-function Setup({ pages, items, state, settings, setSettings, sel, change, setRec, onStart, onClose }) {
+function Setup({ pages, items, state, settings, setSettings, sel, change, setRec, onStart, onClose, plan }) {
   const { prog } = state, { mode } = sel, u = unit(mode), noun = u === '語' ? '語句' : '文';
   const byPage = useMemo(() => { const m = new Map(); items.forEach((it) => { if (!m.has(it.src.id)) m.set(it.src.id, []); m.get(it.src.id).push(it); }); return m; }, [items]);
   const counts = useMemo(() => new Map([...byPage].map(([id, l]) => [id, cardsOf(l, mode).length])), [byPage, mode]);
   const chosen = useMemo(() => inRange(pages, sel), [pages, sel]);
   const cards = useMemo(() => cardsOf(ordered(chosen).flatMap((p) => byPage.get(p.id) || []), mode), [chosen, byPage, mode]);
   const n = Object.fromEntries(Object.entries(PICKS).map(([k, [, f]]) => [k, cards.filter((c) => f(prog[c.key])).length]));
-  const [picked, setPicked] = useState('');
+  const [picked, setPicked] = useState((plan && plan.pick) || '');
   const pick = firstPick(picked, n);
   const [drop, setDrop] = useState(() => new Set()), [peek, setPeek] = useState(false);
   const scope = `${mode}|${sel.date}|${sel.book}|${sel.ids.join()}|${pick}`, last = useRef(scope);
@@ -28,6 +28,7 @@ function Setup({ pages, items, state, settings, setSettings, sel, change, setRec
   const shown = cards.filter((c) => PICKS[pick][1](prog[c.key])), out = shown.filter((c) => !drop.has(c.key));
   const front = (it) => (mode[1] === 'e' ? it.en : it.ja), back = (it) => (mode[1] === 'e' ? it.ja : it.en);
   const label = labelOf(chosen, pages);
+  useGo(plan, n, pick, () => onStart({ cards: out, all: cards, label, mode }));
 
   return (
     <main className="drill setup">
@@ -216,11 +217,11 @@ function Done({ set, out, state, onAgain, onSetup, onClose }) {
   );
 }
 
-export default function Cards({ pages, items, state, settings, setSettings, setRec, onAnswer, onEnd, onClose }) {
+export default function Cards({ pages, items, state, settings, setSettings, setRec, onAnswer, onEnd, onClose, plan }) {
   const [set, setSet] = useState(null), [out, setOut] = useState(null);
   const sel = useMemo(() => restore(settings.card, pages), [settings.card, pages]);
   const start = (s) => { hush(); setOut(null); setSet({ ...s, id: Date.now(), cards: sel.mix ? shuffle([...s.cards]) : s.cards }); };
   if (set && out) return <Done set={set} out={out} state={state} onAgain={(cards) => start({ ...set, cards })} onSetup={() => { setSet(null); setOut(null); window.scrollTo(0, 0); }} onClose={onClose} />;
   if (set) return <Run key={set.id} set={set} state={state} settings={settings} setSettings={setSettings} setRec={setRec} onCard={(key, rec, r) => onAnswer({ it: { k: key }, fmt: 'card' }, rec, r)} onDone={(o) => { if (!o.c) { setSet(null); return; } setOut(o); onEnd({ c: o.c, sec: o.sec, k: 0, fk: 0 }); window.scrollTo(0, 0); }} />;
-  return <Setup pages={pages} items={items} state={state} settings={settings} setSettings={setSettings} sel={sel} change={(p) => setSettings({ card: { ...sel, ...p } })} setRec={setRec} onStart={start} onClose={onClose} />;
+  return <Setup pages={pages} items={items} state={state} settings={settings} setSettings={setSettings} sel={sel} change={(p) => setSettings({ card: { ...sel, ...p } })} setRec={setRec} onStart={start} onClose={onClose} plan={plan} />;
 }

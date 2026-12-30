@@ -1,5 +1,5 @@
 // 範囲の選び方の部品：登録した日 → 本 → ページのチェック（一問一答と読解で共通）
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PICKS, cardDue, cardNew, dayOf, dayParts } from './engine';
 import { booksOf, groupsOf } from './range';
 
@@ -56,6 +56,8 @@ export const inRange = (pages, sel) => {
   const ids = new Set(sel.ids);
   return pages.filter((p) => (ids.size ? ids.has(p.id) : (!sel.date || p.date.startsWith(sel.date)) && (!sel.book || p.book === sel.book)));
 };
+/** 書庫で条件を決めて来たときは、選ぶ画面を飛ばして始める（1度だけ）。n は「出すもの」ごとの数。頼まれたものが1つもないときは、別の問題で始めずに、選ぶ画面で止まる */
+export const useGo = (plan, n, pick, start) => useEffect(() => { if (plan && plan.go) { plan.go = false; if (n[pick] && (!plan.pick || plan.pick === pick)) start(); } }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 /** 前回の範囲を、いま選べるページに合わせて読み直す。初めてなら、いちばん新しい本 */
 export const restore = (saved, pages) => {
   const known = new Set(pages.map((p) => p.id));

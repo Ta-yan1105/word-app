@@ -425,18 +425,27 @@ button.gap.on { background: var(--wash); border-color: var(--red); box-shadow: 0
 .loadaudio .load { padding-bottom: 14px; border-bottom: 1px solid var(--rule); }
 .loadaudio + .pklist, .loadaudio + .small { margin-top: 18px; }
 
-/* 書庫：4択の問いにするページを選ぶ */
+/* 書庫：ページを選んで、問題を設定する */
 .askin { margin-top: 14px; text-align: left; line-height: 1.5; }
 .askin small { display: block; font-size: 13px; font-weight: 500; color: var(--sub); }
 .asklead { margin-top: 14px; font-size: 14px; }
 .shelf label.pkr { cursor: pointer; }
-.shelf label.pkr:has(:disabled) { opacity: .45; cursor: default; }
-.shelf:has(.askbar) { padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
-.askbar { position: fixed; left: 0; right: 0; bottom: calc(55px + env(safe-area-inset-bottom)); z-index: 4; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 10px; padding: 10px max(20px, calc(50% - 320px)); background: var(--paper); border-top: 1px solid var(--ink); }
-.askbar p { flex: 1 1 200px; margin: 0; font-weight: 700; line-height: 1.5; }
-.askbar .btn { flex: 0 1 auto; min-height: 44px; padding: 8px 18px; text-align: center; text-decoration: none; }
-.askbar [aria-disabled=true] { opacity: .35; pointer-events: none; }
-@media (max-width: 480px) { .askbar p { flex-basis: 100%; } .askbar .btn { flex: 1; } }
+.shelf:has(.plan) { padding-bottom: calc(360px + env(safe-area-inset-bottom)); }
+.plan { position: fixed; left: 0; right: 0; bottom: calc(55px + env(safe-area-inset-bottom)); z-index: 4; display: grid; gap: 10px; padding: 12px max(20px, calc(50% - 320px)); background: var(--paper); border-top: 2px solid var(--ink); }
+.planhead { display: flex; align-items: center; gap: 14px; }
+.planhead p { flex: 1; min-width: 0; margin: 0; line-height: 1.5; }
+.planhead small { margin-left: 8px; font-size: 12px; color: var(--sub); }
+.planhead .plain { flex: none; font-size: 13px; }
+.plankinds { display: grid; grid-auto-flow: column; grid-auto-columns: auto; border: 1px solid var(--ink); border-radius: 3px; overflow: hidden; }
+.plankinds button { min-height: 44px; padding: 4px 2px; font-size: 14px; white-space: nowrap; }
+.plankinds button + button { border-left: 1px solid var(--rule); }
+.plankinds [aria-pressed=true] { background: var(--ink); color: var(--paper); font-weight: 700; }
+.planrows { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px 10px; }
+.planrows label { display: grid; font-size: 12px; color: var(--sub); min-width: 0; }
+.planrows select { width: 100%; min-height: 44px; padding: 6px 8px; font-size: 16px; color: var(--ink); border: 1px solid var(--rule); border-radius: 3px; background: var(--paper); text-overflow: ellipsis; }
+.plan > .btn { text-align: center; text-decoration: none; }
+.plan > .btn[aria-disabled=true], .plan > .btn:disabled { opacity: .35; pointer-events: none; }
+@media (max-width: 480px) { .plankinds button { font-size: 13px; } }
 
 /* 手書き */
 .hand { max-width: 900px; }

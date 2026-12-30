@@ -1,7 +1,7 @@
 // 訓練エンジンの確認（npm test）
 import { DRILL_PICKS, addLog, buildItems, buildTalks, cardDue, cardNew, cardWeak, cardsOf, createSession, dayOf, emptyState, formatFor, formatsOf, gapped, grade, gradeCard, isDue, isWeak, markup, mergeState, nextPace, parseHubFile, sameText, segments, sumLog, answerOf, heardOf, lineFor } from './engine';
 import { booksOf, buildPages, groupsOf, labelOf } from './range';
-import { linkSettings, parseLink } from './link';
+import { linkSettings, parseLink, planOf } from './link';
 import { buildHears, gradeOf, holesOf, namesIn, scoreOf } from './hearing';
 import { clipFor, clipsOf, parseTiming, runsOf, setNarration, tracksOf, unitsOf, voicedPages } from './narration';
 import { filesOf, importShelf, standalone } from './papers';
@@ -195,14 +195,14 @@ test('自分の言葉で答える問いは、このページで読み終わる�
   expect(pickOpen({ id: 'a', open: [{ id: 3, ids: ['a', 'c'] }] }).id).toBe(3);
 });
 test('ハブの分析ページから、そのページだけを選んで開ける', () => {
-  expect(parseLink('#cards=make-it-stick-p25')).toEqual({ kind: 'cards', id: 'make-it-stick-p25' });
+  expect(parseLink('#cards=make-it-stick-p25')).toEqual({ kind: 'cards', ids: ['make-it-stick-p25'], book: '', set: {}, go: false });
   expect(parseLink('#classic')).toBe(null); expect(parseLink('')).toBe(null); expect(parseLink('#read=%')).toBe(null);
   const pages = books.map((p) => ({ id: p.id, book: p.book })), sel = { mode: 'c', date: '2026-01', book: 'x', ids: ['zz'], vol: 3 }, at = { pages, passages: books, settings: { card: { mode: 'sj', date: '', book: null, ids: [], mix: true }, read: sel, drill: { form: 'mix', date: '', book: '', ids: [] } } };
-  expect(linkSettings({ kind: 'cards', id: 'a' }, at)).toEqual({ card: { mode: 'sj', date: '', book: books[0].book, ids: ['a'], mix: true } });
-  expect(linkSettings({ kind: 'read', id: 'a' }, at).read).toMatchObject({ mode: 'c', ids: ['a'], date: '', vol: 3 });
+  expect(linkSettings({ kind: 'cards', ids: ['a'] }, at)).toEqual({ card: { mode: 'sj', date: '', book: books[0].book, ids: ['a'], mix: true } });
+  expect(linkSettings({ kind: 'read', ids: ['a'] }, at).read).toMatchObject({ mode: 'c', ids: ['a'], date: '', vol: 3 });
   const bare = [{ ...books[0], mc: [], open: [] }];
-  expect(linkSettings({ kind: 'read', id: 'a' }, { ...at, passages: bare }).read.mode).toBe('b');
-  expect(linkSettings({ kind: 'drill', id: 'ない' }, at)).toBe(null);
+  expect(linkSettings({ kind: 'read', ids: ['a'] }, { ...at, passages: bare }).read.mode).toBe('b');
+  expect(linkSettings({ kind: 'drill', ids: ['ない'] }, at)).toBe(null);
 });
 
 /* 朗読と聞き取り */
@@ -239,11 +239,24 @@ test('朗読のある語句は、総合訓練の聞き取りで、本文の文�
   expect(formatsOf({ ...it, voiced: undefined })).not.toContain('listen');
 });
 
+/* 書庫で決めた条件 */
+test('書庫で決めたページと条件を受け取る。知らない値は無視し、音や時計がすぐ動くものは、別のタブからは自動で始めない', () => {
+  const pages = buildPages([{ ...entry, id: 'a', seq: 1 }, { ...entry, id: 'b', page: 2, seq: 2 }]), at = { pages, passages: [], settings: { card: { mode: 'pe', mix: true, ids: [], date: '2026-12', book: '' }, hear: { mode: 'q', first: true, fill: 'all', size: 5 }, drill: { form: 'mix' } } };
+  const go = (h) => { const l = parseLink(h), p = linkSettings(l, at); return [p, p && planOf(l, p)]; };
+  expect(go('#cards=a,b&mode=sj&pick=weak&mix=0&pen=1&go=1')).toEqual([{ card: { mode: 'sj', mix: false, date: '', book: 'Book', ids: ['a', 'b'] }, pen: true }, { pick: 'weak', go: true }]);
+  expect(go('#cards=*&book=Book&mode=zz&pick=zz')).toEqual([{ card: { mode: 'pe', mix: true, date: '', book: 'Book', ids: [] } }, { pick: '', go: false }]);
+  expect(go('#cards=*&book=Nope')[0]).toBe(null); expect(go('#cards=a,zz')[0]).toBe(null);
+  expect(go('#hear=a&mode=d&fill=part&size=0&first=0&nrate=1.5&go=1')).toEqual([{ hear: { mode: 'd', first: false, fill: 'part', size: 0, date: '', book: 'Book', ids: ['a'] }, nrate: 1.5 }, { pick: '', go: false }]);
+  expect(go('#hear=a&mode=q&go=1')[1].go).toBe(true);
+  const [p, plan] = go('#drill=a&form=compose&minutes=20&go=1'); expect(p).toMatchObject({ drill: { form: 'compose' }, minutes: 20 }); expect(plan.go).toBe(false);
+  expect(planOf({ kind: 'drill', set: {}, go: true, here: true }, p).go).toBe(true);
+});
+
 /* 4択の問い */
 test('4択の問いには、ページの通し番号と、ハブと同じ形の英文を渡す。歌は出さない', () => {
   const cat = [{ ...entry, seq: 94 }, { ...entry, id: 'x-p2', title: 'Book p.2（次）', page: 2, seq: 95 }, { ...entry, id: 'song', kind: 'material', seq: 3 }], list = buildPages(cat).slice(0, 2);
   expect([...askable(cat)]).toEqual(['x-p1', 'x-p2']);
-  expect(askLink(list, 36)).toMatch(/^https:\/\/claude\.ai\/artifact\/\w+#q-94-95-t10$/);
+  expect(askLink(list, { n: 5, kind: 'mix', lang: 'en' }, 36)).toMatch(/^https:\/\/claude\.ai\/artifact\/\w+#q-94-95-n5-mix-en-t10$/);
   expect(askText('Book p.1〜2', list, cat)).toBe('【4択】Book p.1〜2\n\n■ p.1\n[1] ' + entry.cards[0].en + '\n\n■ p.2\n[1] ' + entry.cards[0].en);
 });
 

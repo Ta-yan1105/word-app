@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { PICKS, gradeCard, sameText } from './engine';
 import { labelOf, ordered } from './range';
 import { READ_MODES, VOLUMES, countOf, makeChoice, makeCloze, pageName, pickOpen, proofOf, readKey } from './reading';
-import { Picks, Range, firstPick, inRange, num, restore, when } from './PagePicker';
+import { Picks, Range, firstPick, inRange, num, restore, useGo, when } from './PagePicker';
 import { hush } from './speech';
 import Points from './Points';
 import { Redline, Say, SoundToggle } from './ui';
@@ -14,14 +14,15 @@ const readSec = (log) => log.reduce((a, x) => a + (x.reading ? x.sec : 0), 0);  
 const span = (a) => { const lo = Math.min(...a), hi = Math.max(...a); return lo === hi ? lo : `${lo}〜${hi}`; };
 
 /* ---------- 選ぶ ---------- */
-function Setup({ pages, passages, state, sel, change, onStart, onClose }) {
-  const { prog } = state, { mode, vol } = sel, [picked, setPicked] = useState('');
+function Setup({ pages, passages, state, sel, change, onStart, onClose, plan }) {
+  const { prog } = state, { mode, vol } = sel, [picked, setPicked] = useState((plan && plan.pick) || '');
   const by = useMemo(() => new Map(passages.map((p) => [p.id, p])), [passages]);
   const count = (id) => countOf(by.get(id), mode, vol), usable = useMemo(() => pages.filter((x) => by.has(x.id) && countOf(by.get(x.id), mode, 1) > 0), [pages, by, mode]);
   const all = useMemo(() => ordered(inRange(usable, sel)).map((x) => by.get(x.id)), [usable, sel, by]);
   const rec = (p) => prog[readKey(p, mode)];
   const n = Object.fromEntries(Object.entries(PICKS).map(([k, [, f]]) => [k, all.filter((p) => f(rec(p))).length])), pick = firstPick(picked, n);
   const out = all.filter((p) => PICKS[pick][1](rec(p))), label = labelOf(inRange(usable, sel), usable);
+  useGo(plan, n, pick, () => onStart({ list: out, mode, vol, label }));
   return (
     <main className="drill setup">
       <header><button className="plain" onClick={onClose}>戻る</button></header>
@@ -168,7 +169,7 @@ function Cloze({ p, passages, state, settings, vol, last, hold, busy, onDone, on
 }
 
 /* ---------- 進行 ---------- */
-export default function Reader({ pages, passages, state, settings, setSettings, onPage, onEnd, onClose }) {
+export default function Reader({ pages, passages, state, settings, setSettings, onPage, onEnd, onClose, plan }) {
   const sel = useMemo(() => { const r = restore(settings.read, pages); return { ...r, mode: READ_MODES[r.mode] ? r.mode : 'b', vol: r.vol || 2 }; }, [settings.read, pages]);
   const [set, setSet] = useState(null), [no, setNo] = useState(0), [turn, setTurn] = useState(0), [out, setOut] = useState([]), [over, setOver] = useState(false);
   const total = useRef({ c: 0, sec: 0 }), hold = useRef(null), busy = useRef(0);   // hold：答え合わせがすんで、まだ記録していないページの結果。busy：答え合わせ前に埋めた数
@@ -192,7 +193,7 @@ export default function Reader({ pages, passages, state, settings, setSettings, 
     busy.current = 0;
     if (r) { save(r); if (!end) setNo(no + 1); close(end); } else if (out.length) close(false); else setSet(null);
   };
-  if (!set) return <Setup pages={pages} passages={passages} state={state} sel={sel} change={(x) => setSettings({ read: { ...sel, ...x } })} onStart={(s) => { total.current = { c: 0, sec: 0 }; setOut([]); setNo(0); setTurn(0); setOver(false); setSet(s); }} onClose={onClose} />;
+  if (!set) return <Setup pages={pages} passages={passages} state={state} sel={sel} change={(x) => setSettings({ read: { ...sel, ...x } })} onStart={(s) => { total.current = { c: 0, sec: 0 }; setOut([]); setNo(0); setTurn(0); setOver(false); setSet(s); }} onClose={onClose} plan={plan} />;
   if (over) return <Done out={out} mode={set.mode} more={over === 'all' ? 0 : set.list.length - no} prog={state.prog} onNext={() => { setOver(false); setTurn(turn + 1); }} onSetup={() => setSet(null)} onClose={onClose} />;
 
   const p = set.list[no], last = no === set.list.length - 1;

@@ -7,7 +7,7 @@ import { setSound } from './speech';
 import { mins, SoundToggle } from './ui';
 import { buildPages, labelOf } from './range';
 import { buildPassages } from './reading';
-import { linkSettings, parseLink } from './link';
+import { linkSettings, parseLink, planOf } from './link';
 import { buildHears } from './hearing';
 import { clipFor, clipsOf, removeNarration, setNarration, voicedPages } from './narration';
 import { filesOf, removeShelf } from './papers';
@@ -30,7 +30,7 @@ export default function App() {
   const [material, setMaterial] = useState(null);             // { catalog, concepts, at }
   const [state, setState] = useState(null);                   // 進捗・記録・自分で足した語句
   const [narration, setNarr] = useState(null);                // 朗読（{ timing, have, size, at }）。音声そのものは IndexedDB にある
-  const [ask, setAsk] = useState(null);                       // 書庫で、4択の問いにするページを選んでいるとき（id の並び）
+  const [ask, setAsk] = useState(null);                       // 書庫で、問題を設定するページを選んでいるとき（id の並び）
   const [shelf, setShelf] = useState(null);                   // 書庫（{ sizes, at }）。分析ページそのものは IndexedDB にある
   const [paper, setPaper] = useState('');                     // 書庫で開いているページの id。問題を解いたあと、ここに戻る
   const spot = useRef(null);                                  // そのページの、読んでいた位置
@@ -119,8 +119,8 @@ export default function App() {
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
     if (!catalog) return;
     const patch = linkSettings(link, { pages, passages, settings });
-    setPaper((x) => (x === link.id ? x : ''));                  // ほかの所から来たときは、書庫で開いていたページを閉じる
-    if (patch) { setSettings(patch); setMessage(null); setRun({ kind: link.kind, at: Date.now(), linked: true }); setLink(null); window.scrollTo(0, 0); }
+    setPaper((x) => (link.ids.length === 1 && x === link.ids[0] ? x : ''));                  // ほかの所から来たときは、書庫で開いていたページを閉じる
+    if (patch) { setSettings(patch); setMessage(null); setRun({ kind: link.kind, at: Date.now(), linked: true, plan: planOf(link, patch) }); setLink(null); window.scrollTo(0, 0); }
     else { setRun(null); setTab('settings'); setMessage({ bad: true, text: 'このページは、まだ REDLINE に入っていません。「教材を読み込み直す」から2つのファイルを選ぶと、続けて問題が開きます。' }); }
   }, [link, ready, catalog, pages, passages]);                 // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -140,7 +140,7 @@ export default function App() {
   const openPaper = (id) => { setPaper(id); setTab('shelf'); setMessage(null); const p = pages.find((x) => x.id === id); setSettings({ shelf: { ...settings.shelf, book: p ? p.book : '', last: id } }); };
 
   if (run) {
-    const common = { state, settings, setSettings, onAnswer, onEnd, onClose: close };
+    const common = { state, settings, setSettings, onAnswer, onEnd, onClose: close, plan: run.plan };
     if (run.kind === 'cards') return <Cards key={run.at} pages={pages} items={items} {...common} setRec={setRec} />;
     if (run.kind === 'read') return <Reader key={run.at} pages={pages} passages={passages} {...common} onPage={onPage} />;
     if (run.kind === 'hear') return <Listen key={run.at} {...{ pages, items, hears, voiced, narration, onPage }} onNarration={setNarr} stale={!!material && !(material.concepts && material.concepts.ls)} {...common} />;
@@ -152,9 +152,11 @@ export default function App() {
   if (paper && onShelfHas(paper)) {
     const kinds = [items.some((it) => it.src.id === paper) && 'cards', passages.some((x) => x.id === paper) && 'read', !settings.mute && hears.has(paper) && 'hear', 'drill'].filter(Boolean);
     const lines = ((catalog.find((e) => e.id === paper) || {}).cards || []).filter((c) => c.t === 'sentence');
-    return <Page id={paper} lines={lines} {...{ spot, pages, catalog, shelf, kinds, settings, setSettings }} clips={voiced.size ? clipsOf(paper) : null} onOpen={openPaper} onClose={() => setPaper('')} onStart={(kind) => setLink({ kind, id: paper })} onAsk={askable(catalog).has(paper) ? () => { setAsk([paper]); setPaper(''); } : null} />;
+    return <Page id={paper} lines={lines} {...{ spot, pages, catalog, shelf, kinds, settings, setSettings }} clips={voiced.size ? clipsOf(paper) : null} onOpen={openPaper} onClose={() => setPaper('')} onStart={(kind) => setLink({ kind, ids: [paper] })} onAsk={() => { setAsk([paper]); setPaper(''); }} />;
   }
 
+  // 書庫で、種類ごとに出せるページ
+  const can = { ask: askable(catalog), cards: new Set(items.map((it) => it.src.id)), read: new Set(passages.map((x) => x.id)), hear: new Set(narration && narration.have.length ? voiced.keys() : []), drill: new Set(items.map((it) => it.src.id)) };
   const onExport = () => {
     const a = document.createElement('a'), p = dayParts(dayOf());
     a.href = URL.createObjectURL(new Blob([JSON.stringify(now.current)], { type: 'application/json' })); a.download = `redline-${p.y}-${p.m}-${p.d}.json`; a.click();
@@ -165,8 +167,8 @@ export default function App() {
 
   return (
     <>
-      {tab === 'home' && <Home {...{ pages, items: active, talks: activeTalks, state, settings, setSettings, material, onFiles, message, setRun }} onAsk={() => { setAsk([]); setTab('shelf'); window.scrollTo(0, 0); }} />}
-      {tab === 'shelf' && <Shelf {...{ pages, catalog, shelf, material, onFiles, message, settings, setSettings, narration, ask, setAsk }} onNarration={setNarr} onShelf={setShelf} onOpen={openPaper} />}
+      {tab === 'home' && <Home {...{ pages, items: active, talks: activeTalks, state, settings, setSettings, material, onFiles, message, setRun }} onAsk={() => { setAsk([]); setSettings({ plan: { ...settings.plan, kind: 'ask' } }); setTab('shelf'); window.scrollTo(0, 0); }} />}
+      {tab === 'shelf' && <Shelf {...{ pages, catalog, shelf, material, onFiles, message, settings, setSettings, narration, ask, setAsk, can }} onPlan={setLink} onNarration={setNarr} onShelf={setShelf} onOpen={openPaper} />}
       {tab === 'browse' && <Browse onPaper={(id) => (onShelfHas(id) ? () => openPaper(id) : null)} items={items} state={state} settings={settings} setRec={setRec} setMine={(m) => update((s) => ({ ...s, my: [...s.my.filter((x) => x.k !== m.k), m] }))} />}
       {tab === 'records' && <Records items={items} state={state} />}
       {tab === 'settings' && <Settings {...{ material, books, settings, setSettings, onFiles, message, user, syncInfo, onSync: syncNow, onExport, onImport, deckCount: decks.length, narration, shelf }}
