@@ -67,7 +67,9 @@ export default function App() {
     let off = () => {};
     (async () => {
       const [m, s, d, a, h] = await Promise.all([getLocal('material'), loadState(), getLocal('decks'), getLocal('audio'), getLocal('shelf')]);
-      now.current = s; setState(s); setMaterial(m || null); setNarr(a || null); setShelf(h || null); setDecks(d || oldDecks()); setReady(true);
+      now.current = s; setState(s); setMaterial(m || null); setNarr(a || null); setShelf(h || null); setDecks(d || oldDecks());
+      if (m && h && loadSettings().start === 'shelf' && !parseLink(window.location.hash)) setTab('shelf');   // 書庫の入った端末では、書庫から始める（ハブの「問題を解く」から来たときは、そちらが先）
+      setReady(true);
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
       off = await watchUser((u) => { who.current = u; setUser(u); if (u) syncNow(); });
     })().catch(() => setReady(true));

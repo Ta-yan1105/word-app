@@ -24,7 +24,7 @@ export const deviceId = () => {
 };
 
 /* ---------- 端末ごとの設定 ---------- */
-const DEFAULTS = { style: 'type', rate: 1.1, mute: false, vary: true, voice: '', auto: true, off: [], minutes: 10, gap: 1, drive: 'ja', rec: 'none', logs: true, decks: false, card: { mode: 'pe', date: '', book: null, ids: [], mix: true }, cardJa: false, pen: false, pointLang: 'en', read: { mode: 'c', date: '', book: null, ids: [], vol: 2 }, drill: { form: 'mix', date: '', book: '', ids: [] }, hear: { mode: 'q', date: '', book: null, ids: [], first: true, fill: 'all', size: 5 }, talk: { what: 'all', date: '', book: null, ids: [] }, nrate: 1, shelf: { book: '', last: '' }, plan: { kind: 'ask', pick: 'due' }, quiz: { n: 5, kind: 'mix', lang: 'en' } };
+const DEFAULTS = { start: 'shelf', style: 'type', rate: 1.1, mute: false, vary: true, voice: '', auto: true, off: [], minutes: 10, gap: 1, drive: 'ja', rec: 'none', logs: true, decks: false, card: { mode: 'pe', date: '', book: null, ids: [], mix: true }, cardJa: false, pen: false, pointLang: 'en', read: { mode: 'c', date: '', book: null, ids: [], vol: 2 }, drill: { form: 'mix', date: '', book: '', ids: [] }, hear: { mode: 'q', date: '', book: null, ids: [], first: true, fill: 'all', size: 5 }, talk: { what: 'all', date: '', book: null, ids: [] }, nrate: 1, shelf: { book: '', last: '' }, plan: { kind: 'ask', pick: 'due' }, quiz: { n: 5, kind: 'mix', lang: 'en' } };
 export const loadSettings = () => { try { const s = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('redline_settings') || '{}') }; if (s.nrate === 1.4) s.nrate = 1.5; return s; } catch (e) { return DEFAULTS; } };   // 1.4倍はなくしたので、近い速さにする
 export const saveSettings = (s) => localStorage.setItem('redline_settings', JSON.stringify(s));
 

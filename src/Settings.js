@@ -61,6 +61,7 @@ export default function Settings({ material, books, settings, setSettings, onFil
       {material && <section>
         <h2>書庫</h2>
         {shelf && <p>{Object.keys(shelf.sizes).length}ページの分析（{sizeOf(shelf)}）を読み込みずみ（{time(shelf.at)}）。ハブに分析を足したら、教材を読み込み直したあとに、こちらも読み込み直してください。</p>}
+        {shelf && <><p className="cap">開いたときの画面</p><Choice name="start" value={settings.start} options={[['shelf', '書庫'], ['home', '訓練']]} onPick={(start) => setSettings({ start })} /></>}
         <LoadShelf catalog={material.catalog} shelf={shelf} onLoaded={onShelf} lack={shelf ? [...filesOf(material.catalog).values()].filter((n) => !(n in shelf.sizes)).length : 0} />
         {shelf && <div className="minor"><button className="plain" onClick={() => { if (window.confirm('分析ページをこの端末から消しますか。ハブのファイルと記録は残ります。')) onDropShelf(); }}>分析ページをこの端末から消す</button></div>}
       </section>}

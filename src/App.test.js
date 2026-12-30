@@ -1,4 +1,6 @@
 // 訓練エンジンの確認（npm test）
+import { render, waitFor } from '@testing-library/react';
+import App from './App';
 import { DRILL_PICKS, addLog, buildItems, buildTalks, cardDue, cardNew, cardWeak, cardsOf, createSession, dayOf, emptyState, formatFor, formatsOf, gapped, grade, gradeCard, isDue, isWeak, markup, mergeState, nextPace, parseHubFile, sameText, segments, sumLog, answerOf, heardOf, lineFor } from './engine';
 import { booksOf, buildPages, groupsOf, labelOf } from './range';
 import { linkSettings, parseLink, planOf } from './link';
@@ -302,4 +304,21 @@ test('手書き：行数・太さ・消しゴムの当たり', () => {
   const s = { p: [[0, 0, 2], [100, 0, 2]] };
   expect([touches(s, 50, 8, 12), touches(s, 50, 20, 12), touches({ p: [[5, 5, 2]] }, 10, 5, 12)]).toEqual([true, false, true]);
   expect(bottomOf([s, { p: [[1, LINE, 2]] }])).toBe(LINE); expect(bottomOf([])).toBe(0);
+});
+
+/* 開いたときの画面 */
+test('分析を読み込んだ端末では書庫から始まる。設定・分析の有無・ハブからの入口に合わせて変わる', async () => {
+  const cat = [{ ...entry, file: 'analyses/x.html' }], kept = { material: { catalog: cat, concepts: null, at: 1 }, shelf: { sizes: { 'x.html': 1 }, at: 1 } };
+  Element.prototype.scrollIntoView = () => {}; window.scrollTo = () => {};
+  const first = async ({ has = kept, start, hash = '' } = {}) => {
+    jest.spyOn(store, 'getLocal').mockImplementation(async (k) => has[k]); jest.spyOn(store, 'setLocal').mockResolvedValue(); jest.spyOn(store, 'loadState').mockResolvedValue(emptyState()); jest.spyOn(store, 'watchUser').mockResolvedValue(() => {});
+    localStorage.clear(); if (start) store.saveSettings({ start }); window.location.hash = hash;
+    const { unmount } = render(<App />); await waitFor(() => expect(document.querySelector('main')).not.toBeNull());
+    const now = document.querySelector('nav.tabs [aria-current="page"]'), text = now ? now.textContent : '問題'; unmount(); window.location.hash = ''; jest.restoreAllMocks(); return text;
+  };
+  expect(await first()).toBe('書庫');
+  expect(await first({ start: 'home' })).toBe('訓練');
+  expect(await first({ has: { material: kept.material } })).toBe('訓練');
+  expect(await first({ has: {} })).toBe('訓練');
+  expect(await first({ hash: '#cards=x-p1' })).not.toBe('書庫');
 });
