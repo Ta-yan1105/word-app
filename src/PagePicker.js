@@ -12,6 +12,9 @@ export const status = (r) => (cardNew(r) ? 'まだ' : [r.l ? `もう一度 ${r.l
 /* ---------- 選ぶ ---------- */
 export const Check = ({ on, some, ...rest }) => <input type="checkbox" checked={on} ref={(el) => { if (el) el.indeterminate = !!some; }} {...rest} />;
 
+/** 一覧の見出し。章には題を添える */
+export const GroupName = ({ g }) => <span>{g.name}{g.title && <em className="gt">{g.title}</em>}</span>;
+
 export function Range({ pages, count, sel, change }) {
   const okDate = (p) => !sel.date || p.date.startsWith(sel.date), okBook = (p) => !sel.book || p.book === sel.book;
   const list = pages.filter((p) => okDate(p) && okBook(p)), ids = new Set(sel.ids);
@@ -40,7 +43,7 @@ export function Range({ pages, count, sel, change }) {
           const n = g.items.filter((p) => ids.has(p.id)).length;
           return g.name ? (
             <details key={sel.book + g.name} className="pkg" open={opened.has(sel.book + g.name)}>
-              <summary><Check on={n === g.items.length} some={n > 0 && n < g.items.length} aria-label={`${g.name}をすべて選ぶ`} onChange={(e) => put(g.items, e.target.checked)} onClick={(e) => e.stopPropagation()} /><span>{g.name}</span><small>{n ? `${n} / ` : ''}{g.items.length}ページ</small></summary>
+              <summary><Check on={n === g.items.length} some={n > 0 && n < g.items.length} aria-label={`${g.name}をすべて選ぶ`} onChange={(e) => put(g.items, e.target.checked)} onClick={(e) => e.stopPropagation()} /><GroupName g={g} /><small>{g.range && <i>{g.range}</i>}{n ? `${n} / ` : ''}{g.items.length}ページ</small></summary>
               {g.items.map(row)}
             </details>
           ) : g.items.map(row);

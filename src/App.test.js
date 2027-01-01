@@ -2,7 +2,7 @@
 import { render, waitFor } from '@testing-library/react';
 import App from './App';
 import { DRILL_PICKS, addLog, buildItems, buildTalks, cardDue, cardNew, cardWeak, cardsOf, createSession, dayOf, emptyState, formatFor, formatsOf, gapped, grade, gradeCard, isDue, isWeak, markup, mergeState, nextPace, parseHubFile, sameText, segments, sumLog, answerOf, heardOf, lineFor } from './engine';
-import { booksOf, buildPages, groupsOf, labelOf } from './range';
+import { booksOf, buildPages, groupsOf, labelOf, onPage, pageQuery } from './range';
 import { linkSettings, parseLink, planOf } from './link';
 import { buildHears, gradeOf, holesOf, namesIn, scoreOf } from './hearing';
 import { clipFor, clipsOf, parseTiming, runsOf, setNarration, tracksOf, unitsOf, voicedPages } from './narration';
@@ -140,6 +140,15 @@ test('範囲は本ごと・10ページごとにまとまり、呼び名が付く
   expect(make[1]).toMatchObject({ badge: 'p.1', name: '見出し1' });
   const pick = (...n) => make.filter((p) => !p.sec && n.includes(p.page));
   expect(labelOf(pick(3), pages)).toBe('Make p.3'); expect(labelOf(pick(1, 2, 3, 7), pages)).toBe('Make p.1〜3・7'); expect(labelOf(make, pages)).toBe('Make');
+});
+test('章のある本は章ごとにまとまり、ページ番号と章で探せる', () => {
+  const A = [1, '第1章', 'One', '一'], B = [4, '第2章', 'Two', '二'], P = (n, ch, t = `p.${n}`) => ({ id: `m${n}`, title: `Make ${t}（見出し${n}）`, series: 'Make 本文', page: n, seq: n, date: '', ch, cards: [] });
+  const pages = buildPages([{ id: 'pre', title: 'Make 序文 p.ix（前置き）', series: 'Make 序文', page: 9, seq: 0, cards: [] }, P(1, A), P(2, A, 'p.2〜3'), ...Array.from({ length: 12 }, (_, i) => P(i + 4, B))]);
+  expect(groupsOf(pages).map((g) => [g.name, g.title, g.range, g.items.length])).toEqual([['序文', undefined, undefined, 1], ['第1章', 'One', 'p.1〜3', 2], ['第2章', 'Two', 'p.4〜15', 12]]);
+  const of = (q) => pages.filter((p) => onPage(p, pageQuery(q))).map((p) => p.id);
+  expect(labelOf(pages.filter((p) => p.ch === A), pages)).toBe('Make 第1章'); expect(labelOf(pages.filter((p) => p.page === 4 || p.page === 5), pages)).toBe('Make p.4〜5');
+  expect(of('p.1')).toEqual(['m1']); expect(of('１２ページ')).toEqual(['m12']); expect(of('3')).toEqual(['m2']); expect(of('5-7')).toEqual(['m5', 'm6', 'm7']); expect(of('p.ix')).toEqual(['pre']); expect(of('第1章')).toEqual(['m1', 'm2']);
+  expect(pageQuery('commit')).toBe(null); expect(pageQuery('civil')).toBe(null);
 });
 
 /* ---------- 音 ---------- */

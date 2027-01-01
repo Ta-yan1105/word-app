@@ -206,6 +206,8 @@ audio { width: 100%; }
 .pkr .en { font-size: 17px; }
 .pkg summary { cursor: pointer; font-weight: 700; list-style: none; }
 .pkg summary::-webkit-details-marker { display: none; }
+.pkg summary .gt { display: block; font: 400 15px/1.45 var(--latin); color: var(--sub); }
+.pkg summary > small { text-align: right; } .pkg summary > small i { display: block; font-style: normal; }
 .pkg summary::after { content: ''; width: 8px; height: 8px; margin: -4px 4px 0; border: solid var(--sub); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 .pkg[open] > summary::after { transform: rotate(225deg); margin-top: 4px; }
 .pkg > .pkr { padding-left: 30px; font-size: 15px; }

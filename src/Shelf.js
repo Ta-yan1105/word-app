@@ -1,8 +1,8 @@
 // 書庫：ハブの分析ページを、本ごとに並べて読む。読んだページから、そのまま問題へ進む
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { dress, filesOf, readPage } from './papers';
-import { booksOf, groupsOf, labelOf, ordered } from './range';
-import { Check } from './PagePicker';
+import { booksOf, groupsOf, labelOf, onPage, ordered, pageQuery } from './range';
+import { Check, GroupName } from './PagePicker';
 import Plan from './Plan';
 import { tracksOf } from './narration';
 import { canSpeak } from './speech';
@@ -22,10 +22,15 @@ export default function Shelf({ pages, catalog, shelf, onShelf, material, onFile
   const sel = settings.shelf, last = all.find((p) => p.id === sel.last && has(p.id));
   const book = all.some((p) => p.book === sel.book) ? sel.book : '';
   const list = useMemo(() => all.filter((p) => !book || p.book === book), [all, book]);
-  const hits = useMemo(() => (!key ? [] : ordered(list).map((p) => {
-    if (`${p.book} ${p.badge} ${p.name}`.toLowerCase().includes(key)) return { p };
-    const c = cards.get(p.id).find((x) => x.en.toLowerCase().includes(key) || (x.ja || '').includes(key)); return c && { p, c };
-  }).filter(Boolean)), [key, list, cards]);
+  const hits = useMemo(() => {
+    if (!key) return [];
+    const want = pageQuery(key), paged = want ? ordered(list).filter((p) => onPage(p, want)) : [];
+    if (paged.length) return paged.map((p) => ({ p }));        // ページか章が見つかったときは、それだけを出す
+    return ordered(list).map((p) => {
+      if (`${p.book} ${p.badge} ${p.name}`.toLowerCase().includes(key)) return { p };
+      const c = cards.get(p.id).find((x) => x.en.toLowerCase().includes(key) || (x.ja || '').includes(key)); return c && { p, c };
+    }).filter(Boolean);
+  }, [key, list, cards]);
   useEffect(() => { if (mark.current) mark.current.scrollIntoView({ block: 'center' }); }, []);   // 読んでいたページの所から始める
 
   if (!material) return <main className="page"><h1>書庫</h1><p className="lead">ハブの分析ページを、この端末で読めるようにします。先に教材を読み込みます。</p><LoadMaterial material={material} onFiles={onFiles} message={message} first /></main>;
@@ -53,7 +58,7 @@ export default function Shelf({ pages, catalog, shelf, onShelf, material, onFile
           <option value="">すべての本（{all.length}ページ）</option>
           {shelves.map((b) => <option key={b.name} value={b.name}>{b.name}（{b.items.length}ページ）</option>)}
         </select></label>
-        {!ask && <label>探す<input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="題名・英語・日本語" autoCapitalize="off" autoComplete="off" /></label>}
+        {!ask && <label>探す<input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="p.102・題名・英語・日本語" autoCapitalize="off" autoComplete="off" /></label>}
       </div>
       {!ask && !key && <button className="btn wide askin" onClick={() => setAsk(sel.last && list.some((p) => p.id === sel.last) ? [sel.last] : [])}>ページを選んで、問題を設定する<small>4択・一問一答・読解・聞き取り・話す・総合訓練を、ここから始めます</small></button>}
       {ask && <p className="lead asklead">{book ? 'ページにチェックを入れて、下で問題を設定します。チェックがなければ、この本すべてです。' : '本を選びます。'}</p>}
@@ -72,7 +77,7 @@ export default function Shelf({ pages, catalog, shelf, onShelf, material, onFile
         <div className="pklist">
           {groups.map((g) => (g.name ? (
             <details key={book + g.name} className="pkg" open={groups.length === 1 || g.items.some((p) => p.id === sel.last || (ask && ask.includes(p.id)))}>
-              <summary>{ask && <Check on={some(g) === g.items.length} some={some(g) > 0 && some(g) < g.items.length} aria-label={`${g.name}をすべて選ぶ`} onChange={(e) => flip(g.items.map((p) => p.id), e.target.checked)} onClick={(e) => e.stopPropagation()} />}<span>{g.name}</span><small>{ask && some(g) ? `${some(g)} / ` : ''}{g.items.length}ページ</small></summary>
+              <summary>{ask && <Check on={some(g) === g.items.length} some={some(g) > 0 && some(g) < g.items.length} aria-label={`${g.name}をすべて選ぶ`} onChange={(e) => flip(g.items.map((p) => p.id), e.target.checked)} onClick={(e) => e.stopPropagation()} />}<GroupName g={g} /><small>{g.range && <i>{g.range}</i>}{ask && some(g) ? `${some(g)} / ` : ''}{g.items.length}ページ</small></summary>
               {g.items.map((p) => row(p))}
             </details>
           ) : g.items.map((p) => row(p))))}
