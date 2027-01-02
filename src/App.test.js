@@ -1,5 +1,5 @@
 // 訓練エンジンの確認（npm test）
-import { render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from './App';
 import { DRILL_PICKS, addLog, buildItems, buildTalks, cardDue, cardNew, cardWeak, cardsOf, createSession, dayOf, emptyState, formatFor, formatsOf, gapped, grade, gradeCard, isDue, isWeak, markup, mergeState, nextPace, parseHubFile, sameText, segments, sumLog, answerOf, heardOf, lineFor } from './engine';
 import { booksOf, buildPages, groupsOf, labelOf, onPage, pageQuery } from './range';
@@ -9,6 +9,8 @@ import { clipFor, clipsOf, parseTiming, runsOf, setNarration, tracksOf, unitsOf,
 import { filesOf, importShelf, standalone } from './papers';
 import { askLink, askText, askable } from './ask';
 import { talksFor } from './talks';
+import { coresOf, cuesIn, frameOf, openingOf, sentencesOf } from './cores';
+import Talk from './Talk';
 import * as store from './store';
 import { LINE, bottomOf, rowsFor, touches, widthOf } from './ink';
 import { VOLUMES, buildPassages, countOf, makeChoice, makeCloze, pickOpen, proofOf } from './reading';
@@ -261,6 +263,48 @@ test('選んだページの要約・通しの要約・問いを、読む順に�
   expect(r[3]).toMatchObject({ range: true, cues: ['cue2', 'cue3', 'cue5'], points: ['p.2　要点2', 'p.3　要点3', 'p.5　要点5'], model: 'p.2　Model text 2 here.\np.3　Model text 3 here.\np.5　Model text 5 here.', line: 90 });
   expect(talksFor(talks, of(1), pages, 'q').map((t) => t.q)).toEqual(['Far?']); expect(talksFor(talks, of(4), pages, 'q')).toEqual([]);
   expect(talksFor(talks, of(2, 3), pages, 'sum').every((t) => t.type === 'sum')).toBe(true);
+});
+
+/* 話す：段階ヒント */
+const deer = { k: ['deer hunter', 'gunshot wound', 'neurosurgeon Mike Ebersold', 'unconscious in a cornfield'], p: ['猟師を診る', '銃創だと見抜く', '弾は遠くから'], m: 'A hunter is found. Dr. Ebersold sees it. A slug did it.',
+  c: ['A deer hunter was found unconscious in a cornfield.', '[At once,] neurosurgeon Mike Ebersold saw that it was a gunshot wound.', '{The cause was} a bullet from far away.'] };
+test('必ず言う文は、つなぎを外した形と、つないだ形の両方で出せる', () => {
+  const [a, b, c] = coresOf({ c: deer.c, points: deer.p, model: deer.m, cues: deer.k });
+  expect(a).toMatchObject({ ja: '猟師を診る', link: '', lead: '', en: deer.c[0], full: deer.c[0], cues: ['deer hunter', 'unconscious in a cornfield'] });
+  expect(a.spans.map(([x, y]) => a.en.slice(x, y))).toEqual(['deer hunter', 'unconscious in a cornfield']);
+  expect(b).toMatchObject({ link: 'At once,', en: 'Neurosurgeon Mike Ebersold saw that it was a gunshot wound.', full: 'At once, neurosurgeon Mike Ebersold saw that it was a gunshot wound.' });
+  expect(c).toMatchObject({ link: '', lead: 'The cause was', en: 'The cause was a bullet from far away.', full: 'The cause was a bullet from far away.' }); expect(c.cues).toHaveLength(2);
+  expect([openingOf(a), openingOf(b), openingOf(c)]).toEqual([{ head: '', next: 'A deer hunter' }, { head: 'At once,', next: 'neurosurgeon Mike' }, { head: 'The cause was', next: 'a bullet' }]);
+});
+test('骨組みは、手がかりの語とつなぎの語を見せ、残りの内容語を頭文字にする。つなげると元の文に戻る', () => {
+  const [a, , c] = coresOf({ c: deer.c, points: deer.p, model: deer.m, cues: deer.k }), f = frameOf(a.en, a.spans);
+  expect(f.filter((x) => x[1] === 'hole').map((x) => x[0])).toEqual(['found']); expect(f.map((x) => x[0]).join('')).toBe(a.en);
+  expect(frameOf(c.en, c.spans, c.lead).map((x) => x[0]).join('')).toBe(c.en); expect(frameOf(c.en, c.spans, c.lead)[0][0].startsWith('The cause was')).toBe(true);
+  const all = frameOf('Deep practice.', [[0, 13]]); expect(all.some((x) => x[1] === 'hole')).toBe(true); expect(all.map((x) => x[0]).join('')).toBe('Deep practice.');
+  expect(cuesIn('Students studied hard.', ['study']).used).toEqual(['study']); expect(cuesIn('Nothing here.', ['study'])).toEqual({ used: [], spans: [] });
+});
+test('コアの文がまだない問題は、答えの例を文ごとに分けて代わりにする', () => {
+  expect(sentencesOf('Dr. Lee came. He said "No." Then he left.')).toEqual(['Dr. Lee came.', 'He said "No."', 'Then he left.']);
+  expect(coresOf({ points: deer.p, model: deer.m, cues: [] }).map((x) => x.ja)).toEqual(deer.p); expect(coresOf({ points: ['1つ'], model: deer.m, cues: [] }).map((x) => x.ja)).toEqual(['', '', '']);
+});
+test('通しの要約では、各ページのはじめのコアの文を、要点と組にする', () => {
+  const cat = [1, 2].map((n) => ({ ...entry, id: 'p' + n, title: `Book p.${n}`, page: n, seq: n })), talks = buildTalks(cat, { sum: { p1: deer, p2: deer }, q: [] }), pages = buildPages(cat);
+  const r = talksFor(talks, pages, pages, 'sum').find((t) => t.range); expect(r.cores.map((x) => [x.ja, x.en])).toEqual([['p.1　猟師を診る', deer.c[0]], ['p.2　猟師を診る', deer.c[0]]]); expect(r.cores).toHaveLength(r.points.length);
+});
+test('話す：ヒント1で1文ずつ言い、ヒント2でつなげ、本番で話す。ヒントを使った回は「即答できた」にしない', async () => {
+  window.scrollTo = () => {}; window.HTMLElement.prototype.scrollIntoView = () => {};
+  const talks = buildTalks([entry], { sum: { 'x-p1': deer }, q: [] }), onAnswer = jest.fn(), press = (name) => act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
+  const settings = { rec: 'none', rate: 1, voice: '', mute: true, auto: false, talk: { what: 'all', date: '', book: 'Book', ids: [] } };
+  render(<Talk {...{ pages: buildPages([entry]), talks, state: emptyState(), settings, setSettings: () => {}, onAnswer, onEnd: () => {}, onClose: () => {} }} />);
+  await press(/問で始める/); await press(/^話し始める/); await press(/^ヒント1/);
+  expect(screen.getByText('猟師を診る')).toBeTruthy(); expect(screen.queryByText(/was found/)).toBeNull();
+  await press('骨組みを見る'); await press('言えたら英語を出す'); await press('もう一度');                 // 1文目は、ほかの2文のあとに戻る
+  for (const ja of ['銃創だと見抜く', '弾は遠くから', '猟師を診る']) { expect(screen.getByText(ja)).toBeTruthy(); await press('言えたら英語を出す'); await press('言えた'); }   // eslint-disable-line no-await-in-loop
+  await press(/^ヒント2/); expect(screen.getByText('At once,')).toBeTruthy();
+  await press(/「出だしだけ」へ/); await press('2文目を見る'); expect(screen.getByText(/saw that it was/)).toBeTruthy();
+  await press(/「つなぎと語句」へ/); await press(/本番を話す/); await press('話し終えた');
+  expect(screen.getAllByRole('checkbox')).toHaveLength(3); for (const c of screen.getAllByRole('checkbox')) fireEvent.click(c);
+  await press('記録して終わる'); expect(onAnswer.mock.calls[0][2]).toMatchObject({ ok: true, sure: false });
 });
 
 /* 書庫で決めた条件 */

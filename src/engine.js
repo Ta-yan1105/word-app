@@ -1,5 +1,6 @@
 // 訓練エンジン：教材の読み込み・出題・採点・復習間隔・同期の合流
 // 画面にも通信にも依存しない関数だけを置く（src/App.test.js で確かめている）
+import { coresOf } from './cores';
 
 const DAY = 86400000;
 
@@ -111,11 +112,11 @@ export function buildTalks(catalog = [], concepts) {
   const by = new Map(catalog.map((e) => [e.id, e])), out = [];
   Object.entries(concepts.sum || {}).forEach(([id, s]) => {
     const e = by.get(id);
-    if (e) out.push({ k: 'm' + hash(id), type: 'sum', ids: [id], title: e.title, cues: s.k, points: s.p, model: s.m, gist: s.g || firstSentence(s.m), src: { title: e.title, book: bookOf(e), date: e.date || '' } });
+    if (e) out.push({ k: 'm' + hash(id), type: 'sum', ids: [id], title: e.title, cues: s.k, points: s.p, model: s.m, gist: s.g || firstSentence(s.m), cores: coresOf({ c: s.c, points: s.p, model: s.m, cues: s.k }), src: { title: e.title, book: bookOf(e), date: e.date || '' } });
   });
   (concepts.q || []).forEach((q) => {
     const e = by.get(q.ids[0]), z = by.get(q.ids[q.ids.length - 1]);
-    if (e) out.push({ k: 'q' + q.id, type: 'q', ids: q.ids, kind: q.type, q: q.q, qJa: q.j, points: q.p, model: q.a, src: { title: e.title.replace(/（.*$/, '') + (z && z !== e && z.page ? ` 〜 p.${z.page}` : ''), book: bookOf(e), date: e.date || '' } });
+    if (e) out.push({ k: 'q' + q.id, type: 'q', ids: q.ids, kind: q.type, q: q.q, qJa: q.j, points: q.p, model: q.a, cores: coresOf({ c: q.c, points: q.p, model: q.a }), src: { title: e.title.replace(/（.*$/, '') + (z && z !== e && z.page ? ` 〜 p.${z.page}` : ''), book: bookOf(e), date: e.date || '' } });
   });
   return out;
 }

@@ -13,7 +13,7 @@ export function talksFor(talks, list, all, what = 'all', label = '') {
     if (L.length > 1 && L.length <= WHOLE && L.every((p) => p.book === L[0].book && p.badge)) {
       const T = L.map((p) => sums.get(p.id));
       out.push({ k: 'r' + hash(L.map((p) => p.id).join()), type: 'sum', range: true, ids: L.map((p) => p.id), title: `${label || L[0].book} を、一つの流れにして要約`, cues: T.map((t) => t.cues[0]), points: T.map((t, i) => `${L[i].badge}　${t.points[0]}`),
-        model: T.map((t, i) => `${L[i].badge}　${t.gist}`).join('\n'), line: Math.min(180, 30 + L.length * 20), src: { title: label, book: L[0].book, date: '' } });
+        model: T.map((t, i) => `${L[i].badge}　${t.gist}`).join('\n'), cores: T.map((t, i) => ({ ...t.cores[0], ja: `${L[i].badge}　${t.points[0]}` })), line: Math.min(180, 30 + L.length * 20), src: { title: label, book: L[0].book, date: '' } });
     }
   }
   if (what !== 'sum') {
